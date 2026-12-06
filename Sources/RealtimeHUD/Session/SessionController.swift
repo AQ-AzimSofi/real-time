@@ -1,0 +1,259 @@
+import AVFoundation
+import Foundation
+
+struct Segment: Identifiable, Equatable {
+    let id = UUID()
+    let speaker: Speaker
+    let time: Date
+    let japanese: String
+    var english: String?
+}
+
+@MainActor
+final class SessionController: ObservableObject {
+    @Published private(set) var isRunning = false
+    @Published private(set) var segments: [Segment] = []
+    @Published private(set) var partials: [Speaker: String] = [:]
+    @Published private(set) var terms: [Term] = []
+    @Published private(set) var summary = MeetingSummary.empty
+    @Published private(set) var status = "Idle"
+    @Published private(set) var startedAt: Date?
+
+    private let settings: AppSettings
+    private var transcribers: [Speaker: Transcriber] = [:]
+    private var mic: MicCapture?
+    private var system: SystemAudioCapture?
+    private var analyzer: SegmentAnalyzer?
+    private var summarizer: Summarizer?
+    private var summaryTask: Task<Void, Never>?
+    private var summarizedCount = 0
+    private var log: TranscriptLog?
+
+    init(settings: AppSettings) {
+        self.settings = settings
+    }
+
+    func toggle() {
+        Task { isRunning ? await stop() : await start() }
+    }
+
+    func start() async {
+        guard !isRunning else { return }
+        reset()
+        isRunning = true
+        startedAt = Date()
+        status = "Starting (\(settings.engine.label))"
+        log = TranscriptLog(startedAt: startedAt!, engine: settings.engine.label)
+        configureIntelligence()
+
+        do {
+            if settings.captureMic { try await startMic() }
+            if settings.captureSystem { try await startSystemAudio() }
+            guard !transcribers.isEmpty else { throw SessionError.noSource }
+            status = summarizer == nil ? "Listening (summary off: Apple Intelligence disabled)" : "Listening"
+            startSummaryLoop()
+        } catch {
+            status = "Error: \(error.localizedDescription)"
+            await stop(keepStatus: true)
+        }
+    }
+
+    func stop(keepStatus: Bool = false) async {
+        guard isRunning else { return }
+        isRunning = false
+        summaryTask?.cancel()
+        mic?.stop()
+        mic = nil
+        await system?.stop()
+        system = nil
+        for transcriber in transcribers.values { await transcriber.stop() }
+        transcribers.removeAll()
+        partials.removeAll()
+        await refreshSummary()
+        log?.finish(summary: summary)
+        if !keepStatus { status = "Stopped. Transcript saved to \(log?.url.lastPathComponent ?? "-")" }
+    }
+
+    var logURL: URL? { log?.url }
+
+    /// Sample content for checking the overlay layout (`--demo`).
+    func loadDemo() {
+        startedAt = Date().addingTimeInterval(-754)
+        isRunning = true
+        status = "Listening"
+        segments = [
+            Segment(speaker: .them, time: Date(), japanese: "お疲れ様です。来週のリリースについてですが、稟議がまだ通っていないので、検収は木曜日にずらしたいと思います。", english: "Thanks for your work. About next week's release: the ringi approval hasn't gone through yet, so I'd like to move acceptance testing to Thursday."),
+            Segment(speaker: .me, time: Date(), japanese: "承知しました。PRのレビューは水曜日までに対応します。", english: "Understood. I'll finish the PR review by Wednesday."),
+            Segment(speaker: .them, time: Date(), japanese: "それと、SLAの件は先方とすり合わせが必要です。", english: "Also, we need to align with the client on the SLA."),
+        ]
+        partials = [.them: "では来週の定例で"]
+        terms = [
+            Term(term: "稟議", reading: "りんぎ", meaning: "Internal approval process for a proposal or spending"),
+            Term(term: "検収", reading: "けんしゅう", meaning: "Client acceptance inspection of delivered work"),
+            Term(term: "すり合わせ", reading: "すりあわせ", meaning: "Aligning details between parties"),
+        ]
+        summary = MeetingSummary(
+            points: ["Release next week blocked on internal approval (ringi)", "Acceptance testing moved to Thursday"],
+            todos: ["You: finish PR review by Wednesday", "Align SLA with the client"]
+        )
+    }
+
+    // MARK: - Setup
+
+    private func reset() {
+        segments.removeAll()
+        partials.removeAll()
+        terms.removeAll()
+        summary = .empty
+        summarizedCount = 0
+    }
+
+    private func configureIntelligence() {
+        switch settings.engine {
+        case .gemini:
+            let model = GeminiTextModel(apiKey: settings.apiKey, model: settings.textModel)
+            analyzer = GeminiSegmentAnalyzer(model: model)
+            summarizer = Summarizer(model: model, maxInputCharacters: 12_000)
+        case .apple:
+            analyzer = AppleSegmentAnalyzer()
+            summarizer = AppleOnDeviceModel.isAvailable
+                ? Summarizer(model: AppleOnDeviceModel(), maxInputCharacters: 1_800)
+                : nil
+        }
+    }
+
+    private func makeTranscriber(for speaker: Speaker) -> Transcriber {
+        let transcriber: Transcriber
+        switch settings.engine {
+        case .gemini:
+            transcriber = GeminiLiveTranscriber(config: .init(
+                apiKey: settings.apiKey,
+                model: settings.liveModel,
+                languageCodes: ["ja-JP"],
+                vocabulary: settings.vocabularyTerms
+            ))
+        case .apple:
+            transcriber = AppleSpeechTranscriber(vocabulary: settings.vocabularyTerms)
+        }
+        transcriber.onEvent = { [weak self] event in
+            self?.handle(event, from: speaker)
+        }
+        return transcriber
+    }
+
+    private func startMic() async throws {
+        guard await MicCapture.requestPermission() else { throw SessionError.micDenied }
+        let transcriber = makeTranscriber(for: .me)
+        try await transcriber.start()
+        transcribers[.me] = transcriber
+        let capture = MicCapture()
+        try capture.start(echoCancellation: settings.echoCancellation) { buffer in
+            transcriber.append(buffer)
+        }
+        mic = capture
+    }
+
+    private func startSystemAudio() async throws {
+        let transcriber = makeTranscriber(for: .them)
+        try await transcriber.start()
+        transcribers[.them] = transcriber
+        let capture = SystemAudioCapture()
+        capture.onError = { [weak self] error in
+            Task { @MainActor in self?.status = "System audio stopped: \(error.localizedDescription)" }
+        }
+        do {
+            try await capture.start { buffer in transcriber.append(buffer) }
+        } catch {
+            throw SessionError.systemAudio(error.localizedDescription)
+        }
+        system = capture
+    }
+
+    // MARK: - Events
+
+    private func handle(_ event: TranscriptEvent, from speaker: Speaker) {
+        guard isRunning else { return }
+        switch event {
+        case .partial(let text):
+            partials[speaker] = text
+        case .final(let text):
+            partials[speaker] = nil
+            appendSegment(text.trimmingCharacters(in: .whitespacesAndNewlines), speaker: speaker)
+        case .status(let message):
+            status = message
+        case .error(let message):
+            status = message
+        }
+    }
+
+    private func appendSegment(_ text: String, speaker: Speaker) {
+        guard !text.isEmpty else { return }
+        let segment = Segment(speaker: speaker, time: Date(), japanese: text)
+        let context = segments.suffix(4).map { "\($0.speaker.label): \($0.japanese)" }
+        segments.append(segment)
+        analyze(segment, context: context)
+    }
+
+    private func analyze(_ segment: Segment, context: [String]) {
+        guard let analyzer else { return }
+        let known = terms.map(\.term)
+        Task {
+            do {
+                let result = try await analyzer.analyze(segment.japanese, context: context, knownTerms: known)
+                apply(result, to: segment.id)
+            } catch {
+                status = "Translate: \(error.localizedDescription)"
+                log?.append(segment)
+            }
+        }
+    }
+
+    private func apply(_ analysis: SegmentAnalysis, to id: UUID) {
+        guard let index = segments.firstIndex(where: { $0.id == id }) else { return }
+        segments[index].english = analysis.en
+        log?.append(segments[index])
+        let known = Set(terms.map(\.term))
+        let fresh = (analysis.terms ?? []).filter { !known.contains($0.term) }
+        terms.insert(contentsOf: fresh, at: 0)
+    }
+
+    // MARK: - Summary
+
+    private func startSummaryLoop() {
+        guard summarizer != nil else { return }
+        summaryTask = Task { [weak self] in
+            while !Task.isCancelled {
+                let interval = self?.settings.summaryIntervalSeconds ?? 60
+                try? await Task.sleep(for: .seconds(max(15, interval)))
+                guard !Task.isCancelled else { return }
+                await self?.refreshSummary()
+            }
+        }
+    }
+
+    private func refreshSummary() async {
+        guard let summarizer, segments.count > summarizedCount else { return }
+        let fresh = segments[summarizedCount...].map { "\($0.speaker.label): \($0.japanese)" }
+        let target = segments.count
+        do {
+            summary = try await summarizer.update(previous: summary, newLines: Array(fresh))
+            summarizedCount = target
+        } catch {
+            status = "Summary: \(error.localizedDescription)"
+        }
+    }
+}
+
+enum SessionError: LocalizedError {
+    case noSource
+    case micDenied
+    case systemAudio(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .noSource: return "Turn on the microphone or system audio in Settings"
+        case .micDenied: return "Microphone access denied (System Settings > Privacy & Security > Microphone)"
+        case .systemAudio(let detail): return "System audio needs Screen & System Audio Recording permission (\(detail))"
+        }
+    }
+}
