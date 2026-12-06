@@ -1,5 +1,7 @@
 # Realtime HUD
 
+[![CI](https://github.com/AQ-AzimSofi/real-time/actions/workflows/ci.yml/badge.svg)](https://github.com/AQ-AzimSofi/real-time/actions/workflows/ci.yml)
+
 A macOS menu bar app that pins a glasses-style HUD to the top-left corner of the screen during meetings:
 live Japanese transcription, English translation, term lookups and a running summary.
 
@@ -82,3 +84,15 @@ GEMINI_API_KEY=... .build/debug/RealtimeHUD --test /tmp/ja.aiff --engine gemini
 
 - Use headphones, or turn on "Echo cancellation" in Settings, so the mic does not pick up the other side a second time.
 - A Gemini transcription session lasts at most 10 minutes. The app rotates the WebSocket every 9 minutes without dropping audio.
+
+## Tests
+
+```sh
+swift test
+```
+
+Unit tests use Swift Testing and need no network, microphone or screen-recording permission. They cover recording (mixing, alignment, crash recovery), the resampler, `.env` parsing, model JSON decoding, mic-echo detection, fragment joining and the transcript log.
+
+CI (`.github/workflows/ci.yml`) runs on every push and pull request on `macos-26` with Xcode 26.6: release build, unit tests, `scripts/build-app.sh`, and an overlay snapshot uploaded as the `overlay-snapshot` artifact.
+
+The `live` job runs only on pushes to `main` and manual runs, never on pull requests. It needs the repository secret `GEMINI_API_KEY`; without it the job skips. It runs `--test Tests/Fixtures/japanese-short.m4a --engine gemini` (fails if no FINAL transcript arrives) and `--explain --engine gemini`.
