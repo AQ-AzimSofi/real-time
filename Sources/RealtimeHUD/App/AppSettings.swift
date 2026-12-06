@@ -1,6 +1,24 @@
 import Foundation
 import Security
 
+enum OverlayCorner: String, CaseIterable, Identifiable {
+    case topLeft, topRight, bottomLeft, bottomRight
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .topLeft: return "Top left"
+        case .topRight: return "Top right"
+        case .bottomLeft: return "Bottom left"
+        case .bottomRight: return "Bottom right"
+        }
+    }
+
+    var isTop: Bool { self == .topLeft || self == .topRight }
+    var isLeft: Bool { self == .topLeft || self == .bottomLeft }
+}
+
 enum Engine: String, CaseIterable, Identifiable {
     case gemini
     case apple
@@ -31,6 +49,9 @@ final class AppSettings: ObservableObject {
     @Published var showSummary: Bool { didSet { store(showSummary, "showSummary") } }
     @Published var transcriptHeight: Double { didSet { store(transcriptHeight, "transcriptHeight") } }
     @Published var overlayOpacity: Double { didSet { store(overlayOpacity, "overlayOpacity") } }
+    /// "builtin" or a screen's localized name.
+    @Published var overlayScreen: String { didSet { store(overlayScreen, "overlayScreen") } }
+    @Published var overlayCorner: OverlayCorner { didSet { store(overlayCorner.rawValue, "overlayCorner") } }
     @Published var summaryHeight: Double { didSet { store(summaryHeight, "summaryHeight") } }
     @Published var saveAudio: Bool { didSet { store(saveAudio, "saveAudio") } }
     @Published var fontSize: Double { didSet { store(fontSize, "fontSize") } }
@@ -52,6 +73,8 @@ final class AppSettings: ObservableObject {
         showSummary = defaults.object(forKey: "showSummary") as? Bool ?? true
         transcriptHeight = defaults.object(forKey: "transcriptHeight") as? Double ?? 180
         overlayOpacity = defaults.object(forKey: "overlayOpacity") as? Double ?? 1
+        overlayScreen = defaults.string(forKey: "overlayScreen") ?? "builtin"
+        overlayCorner = OverlayCorner(rawValue: defaults.string(forKey: "overlayCorner") ?? "") ?? .topLeft
         summaryHeight = defaults.object(forKey: "summaryHeight") as? Double ?? 120
         saveAudio = defaults.object(forKey: "saveAudio") as? Bool ?? false
         fontSize = defaults.object(forKey: "fontSize") as? Double ?? 14

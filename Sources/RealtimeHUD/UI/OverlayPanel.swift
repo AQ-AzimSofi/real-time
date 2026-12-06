@@ -1,14 +1,18 @@
 import AppKit
+import Combine
 import SwiftUI
 
-/// Borderless HUD pinned to the top-left corner: above other windows and full-screen apps, on every Space,
-/// excluded from screen sharing, and click-through until edit mode is toggled on.
+/// Borderless HUD pinned to a corner of the chosen screen (the built-in display by default): above other windows
+/// and full-screen apps, on every Space, excluded from screen sharing, and click-through until edit mode is on.
 final class OverlayPanel: NSPanel {
     private let state: OverlayState
+    private let settings: AppSettings
+    private var subscriptions: Set<AnyCancellable> = []
     private static let size = NSSize(width: 480, height: 640)
 
     init(session: SessionController, settings: AppSettings) {
         state = OverlayState()
+        self.settings = settings
         super.init(
             contentRect: NSRect(origin: .zero, size: Self.size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -27,19 +31,33 @@ final class OverlayPanel: NSPanel {
 
         let root = OverlayView(session: session, settings: settings, state: state)
         contentView = NSHostingView(rootView: root)
-        pinTopLeft()
+        pin()
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.pinTopLeft() }
+        ) { [weak self] _ in self?.pin() }
+        settings.$overlayScreen.combineLatest(settings.$overlayCorner)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.pin() }
+            .store(in: &subscriptions)
     }
 
     override var canBecomeKey: Bool { state.interactive }
 
-    func pinTopLeft() {
-        guard let screen = NSScreen.main else { return }
+    /// The chosen screen if connected, else the built-in display, else the primary screen (lid closed).
+    var targetScreen: NSScreen? {
+        let screens = NSScreen.screens
+        let named = screens.first { $0.localizedName == settings.overlayScreen }
+        return named ?? screens.first(where: \.isBuiltIn) ?? screens.first
+    }
+
+    func pin() {
+        guard let screen = targetScreen else { return }
         let visible = screen.visibleFrame
-        let origin = NSPoint(x: visible.minX + 12, y: visible.maxY - Self.size.height - 8)
-        setFrame(NSRect(origin: origin, size: Self.size), display: true)
+        let corner = settings.overlayCorner
+        let x = corner.isLeft ? visible.minX + 12 : visible.maxX - Self.size.width - 12
+        let y = corner.isTop ? visible.maxY - Self.size.height - 8 : visible.minY + 8
+        state.corner = corner
+        setFrame(NSRect(origin: NSPoint(x: x, y: y), size: Self.size), display: true)
     }
 
     func toggleInteractive() {
@@ -56,10 +74,18 @@ final class OverlayPanel: NSPanel {
     }
 
     func toggleVisible() {
+        pin()
         if isVisible {
             orderOut(nil)
             return
         }
         orderFrontRegardless()
+    }
+}
+
+extension NSScreen {
+    var isBuiltIn: Bool {
+        guard let number = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
+        return CGDisplayIsBuiltin(CGDirectDisplayID(number.uint32Value)) != 0
     }
 }
