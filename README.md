@@ -6,7 +6,7 @@ live Japanese transcription, English translation, term lookups and a running sum
 - Mic is labelled 自分 and Mac audio output (Zoom / Meet / Teams) is labelled 相手; each source is a separate stream.
 - The overlay sits above full-screen apps, appears on every Space, and is hidden from screen sharing.
 - Clicks pass through the overlay until edit mode is turned on.
-- Every session is saved as Markdown in `~/Documents/RealtimeHUD/`.
+- Every session is saved as Markdown in `~/Documents/RealtimeHUD/`, with the summary and TODOs appended when it stops. With "Save audio" on, each source is also saved as `<session>_me.m4a` and `<session>_them.m4a`.
 
 ## Engines
 
@@ -51,6 +51,7 @@ Settings (menu bar icon > Settings):
 | ⌃⌥Space | Edit mode: click, scroll the full history, select text |
 | ⌃⌥H | Show / hide the overlay |
 | ⌃⌥, | Open / close Settings (engine, opacity, display toggles) |
+| ⌃⌥K | Clear the screen (the saved transcript keeps everything) |
 
 ## Testing without a meeting
 
