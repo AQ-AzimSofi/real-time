@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import ServiceManagement
 import SwiftUI
 
 @MainActor
@@ -49,6 +50,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(NSMenuItem(title: "Edit overlay (⌃⌥Space)", action: #selector(toggleInteractive), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Show / hide overlay (⌃⌥H)", action: #selector(toggleOverlay), keyEquivalent: ""))
         menu.addItem(.separator())
+        for engine in Engine.allCases {
+            let engineItem = NSMenuItem(title: engine.label, action: #selector(selectEngine(_:)), keyEquivalent: "")
+            engineItem.representedObject = engine.rawValue
+            engineItem.state = settings.engine == engine ? .on : .off
+            menu.addItem(engineItem)
+        }
+        menu.addItem(.separator())
+        let login = NSMenuItem(title: "Launch at login", action: #selector(toggleLaunchAtLogin(_:)), keyEquivalent: "")
+        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        menu.addItem(login)
         menu.addItem(NSMenuItem(title: "Open transcripts folder", action: #selector(openTranscripts), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ","))
         menu.addItem(.separator())
@@ -88,6 +99,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Switching while a session runs restarts it so the new engine takes effect immediately.
+    @objc private func selectEngine(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let engine = Engine(rawValue: raw) else { return }
+        settings.engine = engine
+        sender.menu?.items.forEach { item in
+            guard let value = item.representedObject as? String else { return }
+            item.state = value == raw ? .on : .off
+        }
+        guard session.isRunning else { return }
+        Task {
+            await session.stop()
+            await session.start()
+        }
+    }
+
+    @objc private func toggleLaunchAtLogin(_ sender: NSMenuItem) {
+        let service = SMAppService.mainApp
+        do {
+            if service.status == .enabled {
+                try service.unregister()
+            } else {
+                try service.register()
+            }
+        } catch {
+            DebugLog.write("launch at login: \(error.localizedDescription)")
+        }
+        sender.state = service.status == .enabled ? .on : .off
+    }
+
     @objc private func toggleInteractive() {
         overlay?.toggleInteractive()
     }
@@ -118,7 +158,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 if let index = CommandLine.arguments.firstIndex(of: "--snapshot"), CommandLine.arguments.count > index + 1 {
-    MainActor.assumeIsolated { TestHarness.snapshot(to: CommandLine.arguments[index + 1]) }
+    let lines = CommandLine.arguments.firstIndex(of: "--lines").flatMap { Int(CommandLine.arguments[$0 + 1]) } ?? 0
+    _ = NSApplication.shared
+    MainActor.assumeIsolated { TestHarness.snapshot(to: CommandLine.arguments[index + 1], extraLines: lines) }
 } else if CommandLine.arguments.contains("--test") {
     TestHarness.run(arguments: CommandLine.arguments)
 } else {

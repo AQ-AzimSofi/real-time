@@ -27,18 +27,22 @@ enum TestHarness {
         RunLoop.main.run()
     }
 
-    /// `RealtimeHUD --snapshot <out.png>` renders the overlay with demo content, since the live panel is hidden from screen capture.
+    /// `RealtimeHUD --snapshot <out.png> [--lines N]` renders the overlay with demo content in an offscreen window,
+    /// since the live panel is hidden from screen capture. A real window is needed for ScrollView to draw.
     @MainActor
-    static func snapshot(to path: String) {
+    static func snapshot(to path: String, extraLines: Int) {
         let session = SessionController(settings: AppSettings.shared)
-        session.loadDemo()
+        session.loadDemo(extraLines: extraLines)
         let view = OverlayView(session: session, settings: AppSettings.shared, state: OverlayState())
             .frame(width: 480, height: 560, alignment: .topLeading)
             .background(Color(red: 0.93, green: 0.94, blue: 0.96))
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 2
-        guard let image = renderer.cgImage else { exit(1) }
-        let rep = NSBitmapImageRep(cgImage: image)
+        let hosting = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 480, height: 560), styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = hosting
+        window.orderFrontRegardless()
+        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+        guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { exit(1) }
+        hosting.cacheDisplay(in: hosting.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
         exit(0)
     }
