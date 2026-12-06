@@ -11,6 +11,7 @@ private enum HUD {
 
 final class OverlayState: ObservableObject {
     @Published var interactive = false
+    @Published var transcriptContentHeight: CGFloat = 0
 }
 
 struct OverlayView: View {
@@ -24,8 +25,8 @@ struct OverlayView: View {
         VStack(alignment: .leading, spacing: 8) {
             header
             transcript
-            if !session.terms.isEmpty { termsSection }
-            if !session.summary.points.isEmpty || !session.summary.todos.isEmpty { summarySection }
+            if settings.showTerms && !session.terms.isEmpty { termsSection }
+            if settings.showSummary && (!session.summary.points.isEmpty || !session.summary.todos.isEmpty) { summarySection }
         }
         .padding(12)
         .frame(width: 460, alignment: .leading)
@@ -37,6 +38,7 @@ struct OverlayView: View {
             RoundedRectangle(cornerRadius: 14)
                 .stroke(state.interactive ? HUD.green.opacity(0.8) : Color.white.opacity(0.08), lineWidth: 1)
         )
+        .opacity(settings.overlayOpacity)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -89,18 +91,17 @@ struct OverlayView: View {
     }
 
     @ViewBuilder
+    /// Grows with content up to the configured height, then scrolls and stays pinned to the newest line.
+    /// Older lines can be scrolled back to in edit mode (⌃⌥Space).
     private var transcript: some View {
-        if state.interactive {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    segmentList(session.segments)
-                }
-                .frame(maxHeight: 340)
-                .onAppear { proxy.scrollTo(session.segments.last?.id, anchor: .bottom) }
-            }
-        } else {
-            segmentList(Array(session.segments.suffix(settings.visibleSegments)))
+        ScrollView {
+            segmentList(session.segments)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { state.transcriptContentHeight = $0 }
         }
+        .scrollIndicators(state.interactive ? .automatic : .hidden)
+        .defaultScrollAnchor(.bottom)
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        .frame(height: min(max(state.transcriptContentHeight, 1), settings.transcriptHeight))
     }
 
     private func segmentList(_ segments: [Segment]) -> some View {
@@ -135,9 +136,9 @@ struct OverlayView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(japanese)
                     .font(.system(size: size, weight: .medium))
-                    .foregroundStyle(HUD.green.opacity(isPartial ? 0.5 : 1))
+                    .foregroundStyle(HUD.green.opacity(isPartial ? 0.75 : 1))
                     .fixedSize(horizontal: false, vertical: true)
-                if let english {
+                if let english, settings.showTranslation {
                     Text(english)
                         .font(.system(size: size - 2))
                         .foregroundStyle(HUD.english)

@@ -102,7 +102,7 @@ final class SessionController: ObservableObject {
     var logURL: URL? { log?.url }
 
     /// Sample content for checking the overlay layout (`--demo`).
-    func loadDemo() {
+    func loadDemo(extraLines: Int = 0) {
         startedAt = Date().addingTimeInterval(-754)
         isRunning = true
         status = "Listening"
@@ -111,6 +111,9 @@ final class SessionController: ObservableObject {
             Segment(speaker: .me, time: Date(), japanese: "承知しました。PRのレビューは水曜日までに対応します。", english: "Understood. I'll finish the PR review by Wednesday."),
             Segment(speaker: .them, time: Date(), japanese: "それと、SLAの件は先方とすり合わせが必要です。", english: "Also, we need to align with the client on the SLA."),
         ]
+        segments += (0..<extraLines).map { index in
+            Segment(speaker: index % 2 == 0 ? .them : .me, time: Date(), japanese: "追加の発言その\(index + 1)です。議題の確認をお願いします。", english: nil)
+        }
         partials = [.them: "では来週の定例で"]
         terms = [
             Term(term: "稟議", reading: "りんぎ", meaning: "Internal approval process for a proposal or spending"),
@@ -286,7 +289,10 @@ final class SessionController: ObservableObject {
     }
 
     private func analyze(_ segment: Segment, context: [String]) {
-        guard let analyzer else { return }
+        guard let analyzer, settings.showTranslation || settings.showTerms else {
+            log?.append(segment)
+            return
+        }
         let known = terms.map(\.term)
         Task {
             do {

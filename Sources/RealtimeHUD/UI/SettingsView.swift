@@ -67,7 +67,13 @@ struct SettingsView: View {
             }
 
             Section("Overlay") {
-                Stepper("Lines shown: \(settings.visibleSegments)", value: $settings.visibleSegments, in: 1...10)
+                Toggle("English translation", isOn: $settings.showTranslation)
+                Toggle("用語 (term lookups)", isOn: $settings.showTerms)
+                Toggle("要約 (summary)", isOn: $settings.showSummary)
+                Slider(value: $settings.transcriptHeight, in: 80...500, step: 20) {
+                    Text("Transcript height \(Int(settings.transcriptHeight))")
+                }
+                Slider(value: $settings.overlayOpacity, in: 0.3...1) { Text("Overall opacity") }
                 Slider(value: $settings.fontSize, in: 11...22, step: 1) { Text("Font size \(Int(settings.fontSize))") }
                 Slider(value: $settings.backgroundOpacity, in: 0.2...1) { Text("Background") }
                 Slider(value: $settings.summaryIntervalSeconds, in: 20...180, step: 10) {

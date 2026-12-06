@@ -26,7 +26,11 @@ final class AppSettings: ObservableObject {
     @Published var textModel: String { didSet { store(textModel, "textModel") } }
     @Published var vocabulary: String { didSet { store(vocabulary, "vocabulary") } }
     @Published var summaryIntervalSeconds: Double { didSet { store(summaryIntervalSeconds, "summaryInterval") } }
-    @Published var visibleSegments: Int { didSet { store(visibleSegments, "visibleSegments") } }
+    @Published var showTranslation: Bool { didSet { store(showTranslation, "showTranslation") } }
+    @Published var showTerms: Bool { didSet { store(showTerms, "showTerms") } }
+    @Published var showSummary: Bool { didSet { store(showSummary, "showSummary") } }
+    @Published var transcriptHeight: Double { didSet { store(transcriptHeight, "transcriptHeight") } }
+    @Published var overlayOpacity: Double { didSet { store(overlayOpacity, "overlayOpacity") } }
     @Published var fontSize: Double { didSet { store(fontSize, "fontSize") } }
     @Published var backgroundOpacity: Double { didSet { store(backgroundOpacity, "backgroundOpacity") } }
     @Published var apiKey: String { didSet { Keychain.save(apiKey, account: "gemini-api-key") } }
@@ -41,7 +45,11 @@ final class AppSettings: ObservableObject {
         textModel = defaults.string(forKey: "textModel") ?? "gemini-3.5-flash-lite"
         vocabulary = defaults.string(forKey: "vocabulary") ?? ""
         summaryIntervalSeconds = defaults.object(forKey: "summaryInterval") as? Double ?? 60
-        visibleSegments = defaults.object(forKey: "visibleSegments") as? Int ?? 4
+        showTranslation = defaults.object(forKey: "showTranslation") as? Bool ?? false
+        showTerms = defaults.object(forKey: "showTerms") as? Bool ?? false
+        showSummary = defaults.object(forKey: "showSummary") as? Bool ?? true
+        transcriptHeight = defaults.object(forKey: "transcriptHeight") as? Double ?? 180
+        overlayOpacity = defaults.object(forKey: "overlayOpacity") as? Double ?? 1
         fontSize = defaults.object(forKey: "fontSize") as? Double ?? 14
         backgroundOpacity = defaults.object(forKey: "backgroundOpacity") as? Double ?? 0.72
         let resolved = Self.resolveAPIKey()
