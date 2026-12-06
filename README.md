@@ -22,11 +22,13 @@ live Japanese transcription, English translation, term lookups and a running sum
 Requires macOS 26 and the Swift toolchain (Command Line Tools is enough; Xcode is not needed).
 
 ```sh
-./scripts/build-app.sh
-open "build/Realtime HUD.app"
+./scripts/create-signing-cert.sh      # once: stable signature so permissions survive rebuilds
+./scripts/build-app.sh --install      # builds and copies to /Applications
 ```
 
-On first start, macOS asks for Microphone and Screen & System Audio Recording permission. The build is ad-hoc signed, so these permissions have to be granted again after each rebuild.
+Then open "Realtime HUD" from Spotlight. The menu bar icon has the engine switch and "Launch at login".
+
+On first start, macOS asks for Microphone and Screen & System Audio Recording permission. Without the signing certificate the build is ad-hoc signed, and these permissions have to be granted again after every rebuild.
 
 API key: put it in `.env` (gitignored, see `.env.example`):
 
