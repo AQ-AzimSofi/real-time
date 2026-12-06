@@ -257,10 +257,32 @@ final class SessionController: ObservableObject {
 
     private func appendSegment(_ text: String, speaker: Speaker) {
         guard !text.isEmpty else { return }
+        if speaker == .me && isEchoOfOthers(text) {
+            DebugLog.write("dropped mic echo: \(text)")
+            return
+        }
         let segment = Segment(speaker: speaker, time: Date(), japanese: text)
         let context = segments.suffix(4).map { "\($0.speaker.label): \($0.japanese)" }
         segments.append(segment)
         analyze(segment, context: context)
+    }
+
+    /// Without headphones the mic hears the speakers, so 自分 repeats 相手. A mic line whose character pairs
+    /// mostly appear in what 相手 said during the last 15 s is treated as that echo.
+    private func isEchoOfOthers(_ text: String) -> Bool {
+        let cutoff = Date().addingTimeInterval(-15)
+        let recent = segments.filter { $0.speaker == .them && $0.time >= cutoff }.map(\.japanese)
+        let others = (recent + [pendingText[.them], partials[.them]].compactMap { $0 }).joined()
+        let mine = Self.bigrams(text)
+        guard !mine.isEmpty, !others.isEmpty else { return false }
+        let shared = mine.intersection(Self.bigrams(others)).count
+        return Double(shared) / Double(mine.count) >= 0.6
+    }
+
+    private static func bigrams(_ text: String) -> Set<String> {
+        let characters = Array(text.filter { !$0.isWhitespace && !$0.isPunctuation })
+        guard characters.count > 1 else { return [] }
+        return Set((0..<characters.count - 1).map { String(characters[$0...$0 + 1]) })
     }
 
     private func analyze(_ segment: Segment, context: [String]) {
