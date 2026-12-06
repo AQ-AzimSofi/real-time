@@ -33,10 +33,19 @@ final class TranscriptLog {
     }
 
     func finish(summary: MeetingSummary) {
-        guard !summary.points.isEmpty || !summary.todos.isEmpty else { return }
+        guard let text = Self.summaryMarkdown(summary) else { return }
+        write(text)
+    }
+
+    var contents: String? {
+        try? String(contentsOf: url, encoding: .utf8)
+    }
+
+    static func summaryMarkdown(_ summary: MeetingSummary, title: String = "Summary") -> String? {
+        guard !summary.points.isEmpty || !summary.todos.isEmpty else { return nil }
         let points = summary.points.map { "- \($0)" }.joined(separator: "\n")
         let todos = summary.todos.map { "- [ ] \($0)" }.joined(separator: "\n")
-        write("\n## Summary\n\n\(points)\n\n## TODO\n\n\(todos)\n")
+        return "\n## \(title)\n\n\(points)\n\n## TODO\n\n\(todos)\n"
     }
 
     private func write(_ text: String) {

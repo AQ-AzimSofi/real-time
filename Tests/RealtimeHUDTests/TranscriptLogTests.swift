@@ -44,4 +44,18 @@ struct TranscriptLogTests {
         log.finish(summary: .empty)
         #expect(try text() == before)
     }
+
+    @Test func contentsReturnsWholeFileIncludingNotes() throws {
+        let (log, text) = try makeLog()
+        log.append(Segment(speaker: .them, time: Date(), japanese: "一行目", english: nil))
+        log.note("● 録音開始")
+        #expect(log.contents == (try text()))
+        #expect(log.contents?.contains("● 録音開始") == true)
+    }
+
+    @Test func summaryMarkdownUsesGivenTitle() {
+        let markdown = TranscriptLog.summaryMarkdown(MeetingSummary(points: ["決定A"], todos: []), title: "Summary (so far)")
+        #expect(markdown?.contains("## Summary (so far)\n\n- 決定A\n") == true)
+        #expect(TranscriptLog.summaryMarkdown(.empty) == nil)
+    }
 }
