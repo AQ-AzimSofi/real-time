@@ -11,7 +11,7 @@ final class TranscriptLog {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         let fileFormatter = DateFormatter()
-        fileFormatter.dateFormat = "yyyy-MM-dd_HHmm"
+        fileFormatter.dateFormat = "yyyy-MM-dd_HHmmss"
         url = folder.appendingPathComponent("\(fileFormatter.string(from: startedAt)).md")
 
         timeFormatter = DateFormatter()
