@@ -1,0 +1,173 @@
+import SwiftUI
+
+private enum HUD {
+    static let green = Color(red: 0.55, green: 1.0, blue: 0.65)
+    static let me = Color(red: 0.55, green: 0.8, blue: 1.0)
+    static let english = Color.white.opacity(0.88)
+    static let term = Color(red: 1.0, green: 0.8, blue: 0.4)
+    static let summary = Color(red: 0.7, green: 0.92, blue: 1.0)
+    static let muted = Color.white.opacity(0.5)
+}
+
+final class OverlayState: ObservableObject {
+    @Published var interactive = false
+}
+
+struct OverlayView: View {
+    @ObservedObject var session: SessionController
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var state: OverlayState
+
+    private var size: CGFloat { settings.fontSize }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            transcript
+            if !session.terms.isEmpty { termsSection }
+            if !session.summary.points.isEmpty || !session.summary.todos.isEmpty { summarySection }
+        }
+        .padding(12)
+        .frame(width: 460, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(Color.black.opacity(settings.backgroundOpacity))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(state.interactive ? HUD.green.opacity(0.8) : Color.white.opacity(0.08), lineWidth: 1)
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(session.isRunning ? Color.red : HUD.muted)
+                .frame(width: 7, height: 7)
+            Text(session.isRunning ? "LIVE" : "IDLE")
+                .font(.system(size: size - 3, weight: .bold, design: .monospaced))
+                .foregroundStyle(session.isRunning ? HUD.green : HUD.muted)
+            if let startedAt = session.startedAt, session.isRunning {
+                TimelineView(.periodic(from: startedAt, by: 1)) { context in
+                    Text(elapsed(from: startedAt, to: context.date))
+                        .font(.system(size: size - 3, design: .monospaced))
+                        .foregroundStyle(HUD.muted)
+                }
+            }
+            Text(session.status)
+                .font(.system(size: size - 4))
+                .foregroundStyle(HUD.muted)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+            if state.interactive {
+                Text("⌃⌥Space で固定")
+                    .font(.system(size: size - 4))
+                    .foregroundStyle(HUD.green)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var transcript: some View {
+        if state.interactive {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    segmentList(session.segments)
+                }
+                .frame(maxHeight: 340)
+                .onAppear { proxy.scrollTo(session.segments.last?.id, anchor: .bottom) }
+            }
+        } else {
+            segmentList(Array(session.segments.suffix(settings.visibleSegments)))
+        }
+    }
+
+    private func segmentList(_ segments: [Segment]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(segments) { segment in
+                segmentRow(segment).id(segment.id)
+            }
+            ForEach([Speaker.them, .me], id: \.self) { speaker in
+                if let partial = session.partials[speaker], !partial.isEmpty {
+                    row(speaker: speaker, japanese: partial, english: nil, isPartial: true)
+                }
+            }
+            if segments.isEmpty && session.partials.isEmpty {
+                Text(session.isRunning ? "聞き取り中…" : "⌃⌥S で開始")
+                    .font(.system(size: size))
+                    .foregroundStyle(HUD.muted)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func segmentRow(_ segment: Segment) -> some View {
+        row(speaker: segment.speaker, japanese: segment.japanese, english: segment.english, isPartial: false)
+    }
+
+    private func row(speaker: Speaker, japanese: String, english: String?, isPartial: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(speaker.label)
+                .font(.system(size: size - 4, weight: .semibold))
+                .foregroundStyle(speaker == .me ? HUD.me : HUD.green)
+                .frame(width: 28, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(japanese)
+                    .font(.system(size: size, weight: .medium))
+                    .foregroundStyle(HUD.green.opacity(isPartial ? 0.5 : 1))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let english {
+                    Text(english)
+                        .font(.system(size: size - 2))
+                        .foregroundStyle(HUD.english)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private var termsSection: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            sectionTitle("用語")
+            ForEach(Array(session.terms.prefix(state.interactive ? 20 : 3))) { term in
+                Text("\(Text(term.term).bold())\(term.reading.map { "（\($0)）" } ?? "")\(Text(" — \(term.meaning)").foregroundColor(HUD.english))")
+                    .font(.system(size: size - 2))
+                    .foregroundStyle(HUD.term)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+
+    private var summarySection: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            sectionTitle("要約")
+            ForEach(session.summary.points, id: \.self) { point in
+                Text("• \(point)")
+                    .font(.system(size: size - 2))
+                    .foregroundStyle(HUD.summary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(session.summary.todos, id: \.self) { todo in
+                Text("→ \(todo)")
+                    .font(.system(size: size - 2, weight: .semibold))
+                    .foregroundStyle(HUD.term)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: size - 5, weight: .bold))
+            .foregroundStyle(HUD.muted)
+            .padding(.top, 2)
+    }
+
+    private func elapsed(from start: Date, to now: Date) -> String {
+        let seconds = Int(now.timeIntervalSince(start))
+        return String(format: "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+    }
+}
