@@ -55,6 +55,11 @@ struct OverlayView: View {
                         .foregroundStyle(HUD.muted)
                 }
             }
+            if session.isRunning {
+                ForEach([Speaker.me, .them], id: \.self) { speaker in
+                    levelBar(speaker)
+                }
+            }
             Text(session.status)
                 .font(.system(size: size - 4))
                 .foregroundStyle(HUD.muted)
@@ -65,6 +70,20 @@ struct OverlayView: View {
                 Text("⌃⌥Space で固定")
                     .font(.system(size: size - 4))
                     .foregroundStyle(HUD.green)
+            }
+        }
+    }
+
+    /// Shows whether each source is actually delivering sound, so silence is not mistaken for a transcription failure.
+    private func levelBar(_ speaker: Speaker) -> some View {
+        let level = CGFloat(min(1, (session.levels[speaker] ?? 0) * 4))
+        return HStack(spacing: 2) {
+            Text(speaker.label)
+                .font(.system(size: size - 6))
+                .foregroundStyle(HUD.muted)
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.12)).frame(width: 24, height: 4)
+                Capsule().fill(speaker == .me ? HUD.me : HUD.green).frame(width: 24 * level, height: 4)
             }
         }
     }

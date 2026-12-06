@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Foundation
 
@@ -16,7 +17,10 @@ final class SessionController: ObservableObject {
     @Published private(set) var partials: [Speaker: String] = [:]
     @Published private(set) var terms: [Term] = []
     @Published private(set) var summary = MeetingSummary.empty
-    @Published private(set) var status = "Idle"
+    @Published private(set) var status = "Idle" {
+        didSet { DebugLog.write("status: \(status)") }
+    }
+    @Published private(set) var levels: [Speaker: Float] = [:]
     @Published private(set) var startedAt: Date?
 
     private let settings: AppSettings
@@ -44,20 +48,37 @@ final class SessionController: ObservableObject {
         reset()
         isRunning = true
         startedAt = Date()
-        status = "Starting (\(settings.engine.label))"
+        status = "Starting (\(settings.engine.label), mic: \(settings.captureMic), system: \(settings.captureSystem))"
         log = TranscriptLog(startedAt: startedAt!, engine: settings.engine.label)
         configureIntelligence()
 
-        do {
-            if settings.captureMic { try await startMic() }
-            if settings.captureSystem { try await startSystemAudio() }
-            guard !transcribers.isEmpty else { throw SessionError.noSource }
-            status = summarizer == nil ? "Listening (summary off: Apple Intelligence disabled)" : "Listening"
-            startSummaryLoop()
-        } catch {
-            status = "Error: \(error.localizedDescription)"
+        let problems = await startSources()
+        guard !transcribers.isEmpty else {
+            status = "Error: \(problems.isEmpty ? SessionError.noSource.localizedDescription : problems.joined(separator: " / "))"
             await stop(keepStatus: true)
+            return
         }
+        let notes = problems + (summarizer == nil ? ["summary off: Apple Intelligence disabled"] : [])
+        status = notes.isEmpty ? "Listening" : "Listening. \(notes.joined(separator: " / "))"
+        startSummaryLoop()
+    }
+
+    /// Each source starts independently: a denied permission on one must not take down the other.
+    private func startSources() async -> [String] {
+        var problems: [String] = []
+        if settings.captureMic {
+            do { try await startMic() } catch { problems.append(error.localizedDescription) }
+        }
+        if settings.captureSystem {
+            do {
+                try await startSystemAudio()
+            } catch {
+                problems.append(error.localizedDescription)
+                guard case SessionError.systemAudio = error else { return problems }
+                PrivacySettings.openScreenRecording()
+            }
+        }
+        return problems
     }
 
     func stop(keepStatus: Bool = false) async {
@@ -72,6 +93,7 @@ final class SessionController: ObservableObject {
         transcribers.removeAll()
         [Speaker.them, .me].forEach(flushPending)
         partials.removeAll()
+        levels.removeAll()
         await refreshSummary()
         log?.finish(summary: summary)
         if !keepStatus { status = "Stopped. Transcript saved to \(log?.url.lastPathComponent ?? "-")" }
@@ -150,7 +172,9 @@ final class SessionController: ObservableObject {
         try await transcriber.start()
         transcribers[.me] = transcriber
         let capture = MicCapture()
+        let meter = makeMeter(for: .me)
         try capture.start(echoCancellation: settings.echoCancellation) { buffer in
+            meter.record(buffer)
             transcriber.append(buffer)
         }
         mic = capture
@@ -159,17 +183,30 @@ final class SessionController: ObservableObject {
     private func startSystemAudio() async throws {
         let transcriber = makeTranscriber(for: .them)
         try await transcriber.start()
-        transcribers[.them] = transcriber
         let capture = SystemAudioCapture()
         capture.onError = { [weak self] error in
             Task { @MainActor in self?.status = "System audio stopped: \(error.localizedDescription)" }
         }
         do {
-            try await capture.start { buffer in transcriber.append(buffer) }
+            let meter = makeMeter(for: .them)
+            try await capture.start { buffer in
+                meter.record(buffer)
+                transcriber.append(buffer)
+            }
         } catch {
+            await transcriber.stop()
             throw SessionError.systemAudio(error.localizedDescription)
         }
+        transcribers[.them] = transcriber
         system = capture
+    }
+
+    private func makeMeter(for speaker: Speaker) -> AudioMeter {
+        let meter = AudioMeter(name: speaker.rawValue)
+        meter.onLevel = { [weak self] level in
+            Task { @MainActor in self?.levels[speaker] = level }
+        }
+        return meter
     }
 
     // MARK: - Events
@@ -180,6 +217,7 @@ final class SessionController: ObservableObject {
         case .partial(let text):
             partials[speaker] = (pendingText[speaker] ?? "") + text
         case .final(let text):
+            DebugLog.write("final \(speaker.rawValue): \(text)")
             collectFinal(text.trimmingCharacters(in: .whitespacesAndNewlines), speaker: speaker)
         case .status(let message):
             status = message
@@ -275,6 +313,13 @@ final class SessionController: ObservableObject {
     }
 }
 
+enum PrivacySettings {
+    static func openScreenRecording() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else { return }
+        NSWorkspace.shared.open(url)
+    }
+}
+
 enum SessionError: LocalizedError {
     case noSource
     case micDenied
@@ -284,7 +329,7 @@ enum SessionError: LocalizedError {
         switch self {
         case .noSource: return "Turn on the microphone or system audio in Settings"
         case .micDenied: return "Microphone access denied (System Settings > Privacy & Security > Microphone)"
-        case .systemAudio(let detail): return "System audio needs Screen & System Audio Recording permission (\(detail))"
+        case .systemAudio: return "相手 off: allow Realtime HUD in Screen & System Audio Recording, then restart"
         }
     }
 }

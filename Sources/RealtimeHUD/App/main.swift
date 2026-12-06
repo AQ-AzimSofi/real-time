@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeys.register(keyCode: kVK_Space) { [weak self] in self?.overlay?.toggleInteractive() }
         hotKeys.register(keyCode: kVK_ANSI_H) { [weak self] in self?.overlay?.toggleVisible() }
 
+        if CommandLine.arguments.contains("--autostart") { toggleSession() }
         if settings.engine == .gemini && settings.apiKey.isEmpty && !CommandLine.arguments.contains("--demo") { openSettings() }
     }
 
