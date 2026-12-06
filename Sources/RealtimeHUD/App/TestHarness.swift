@@ -49,6 +49,31 @@ enum TestHarness {
         exit(0)
     }
 
+    /// `RealtimeHUD --explain [--engine gemini|apple]` runs the "explain the last minute" prompt on the sample meeting.
+    @MainActor
+    static func explainSample(engine: Engine) {
+        let model: TextModel = engine == .gemini
+            ? GeminiTextModel(apiKey: AppSettings.shared.apiKey, model: AppSettings.shared.textModel)
+            : AppleOnDeviceModel()
+        let summarizer = Summarizer(model: model, maxInputCharacters: engine == .gemini ? 12_000 : 1_800)
+        let lines = SampleContent.segments.map { "\($0.speaker.label): \($0.japanese)" }
+        Task { @MainActor in
+            let started = Date()
+            do {
+                let result = try await summarizer.explain(
+                    summary: SampleContent.summary, earlierLines: Array(lines.dropLast(2)), lastLines: Array(lines.suffix(2))
+                )
+                print(String(format: "%@ explain (%.1fs):", engine.rawValue, Date().timeIntervalSince(started)))
+                result.points.forEach { print("  • \($0)") }
+                exit(0)
+            } catch {
+                print("FAILED: \(error.localizedDescription)")
+                exit(1)
+            }
+        }
+        RunLoop.main.run()
+    }
+
     @MainActor
     private static func execute(path: String, engine: Engine) async throws {
         let settings = AppSettings.shared
