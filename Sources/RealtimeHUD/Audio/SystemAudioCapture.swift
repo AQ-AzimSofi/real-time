@@ -7,12 +7,20 @@ final class SystemAudioCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private let resampler = Resampler()
     private let queue = DispatchQueue(label: "realtimehud.system-audio")
     private var onBuffer: ((AVAudioPCMBuffer) -> Void)?
+    private var running = false
     var onError: ((Error) -> Void)?
+    var onRestart: ((String) -> Void)?
 
     func start(onBuffer: @escaping (AVAudioPCMBuffer) -> Void) async throws {
         self.onBuffer = onBuffer
+        running = true
+        try await startStream()
+    }
+
+    private func startStream() async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-        guard let display = content.displays.first else { throw CaptureError.noDisplay }
+        let builtIn = content.displays.first { CGDisplayIsBuiltin($0.displayID) != 0 }
+        guard let display = builtIn ?? content.displays.first else { throw CaptureError.noDisplay }
 
         let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
         let configuration = SCStreamConfiguration()
@@ -32,6 +40,7 @@ final class SystemAudioCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     func stop() async {
+        running = false
         guard let stream else { return }
         try? await stream.stopCapture()
         self.stream = nil
@@ -44,8 +53,29 @@ final class SystemAudioCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         onBuffer?(converted)
     }
 
+    /// Display changes (a monitor plugged in or out) or audio route changes can stop the stream.
+    /// It is restarted on whichever display is now available, retrying for up to 10 seconds.
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        onError?(error)
+        DebugLog.write("system audio stopped: \(error.localizedDescription)")
+        self.stream = nil
+        guard running else { return }
+        Task { await restart(attempt: 1, cause: error) }
+    }
+
+    private func restart(attempt: Int, cause: Error) async {
+        guard running else { return }
+        do {
+            try await startStream()
+            DebugLog.write("system audio restarted (attempt \(attempt))")
+            onRestart?("Mac audio capture restarted")
+        } catch {
+            guard attempt < 10 else {
+                onError?(cause)
+                return
+            }
+            try? await Task.sleep(for: .seconds(1))
+            await restart(attempt: attempt + 1, cause: cause)
+        }
     }
 
     enum CaptureError: LocalizedError {
