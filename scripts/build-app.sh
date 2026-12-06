@@ -18,3 +18,16 @@ else
     codesign --force --sign - "$APP"
 fi
 echo "Built: $APP"
+
+# --install copies the app to /Applications so it opens from Spotlight and can launch at login.
+if [[ "${1:-}" == "--install" ]]; then
+    pkill -f "Realtime HUD.app/Contents/MacOS/RealtimeHUD" || true
+    rm -rf "/Applications/Realtime HUD.app"
+    cp -R "$APP" "/Applications/Realtime HUD.app"
+    echo "Installed: /Applications/Realtime HUD.app"
+    if [[ -f .env ]]; then
+        mkdir -p ~/.config/realtime-hud
+        install -m 600 .env ~/.config/realtime-hud/.env
+        echo "Copied .env to ~/.config/realtime-hud/.env"
+    fi
+fi
