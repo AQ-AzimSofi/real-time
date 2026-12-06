@@ -46,6 +46,10 @@ struct SettingsView: View {
 
             Section("Gemini") {
                 SecureField("API key", text: $settings.apiKey)
+                Text(settings.apiKeySource.map { "Key loaded from \($0)" }
+                     ?? "No key found. Put GEMINI_API_KEY=... in the repo's .env or ~/.config/realtime-hud/.env, or paste it here.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 TextField("Live transcription model", text: $settings.liveModel)
                 TextField("Translate / summary model", text: $settings.textModel)
             }

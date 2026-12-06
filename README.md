@@ -28,9 +28,16 @@ open "build/Realtime HUD.app"
 
 On first start, macOS asks for Microphone and Screen & System Audio Recording permission. The build is ad-hoc signed, so these permissions have to be granted again after each rebuild.
 
+API key: put it in `.env` (gitignored, see `.env.example`):
+
+```sh
+echo "GEMINI_API_KEY=..." > .env
+```
+
+The app looks for the key in this order: the `GEMINI_API_KEY` environment variable, `.env` in the repo root (next to `build/`), `.env` in the working directory, `~/.config/realtime-hud/.env`, and finally a key pasted in Settings (stored in the Keychain).
+
 Settings (menu bar icon > Settings):
 
-- Gemini API key (stored in the Keychain)
 - Vocabulary: names and project terms that improve recognition, for example `検収, SLA, 稟議`
 - For the Apple engine: the "Download ja→en translation pack" button, and Apple Intelligence turned on in System Settings
 

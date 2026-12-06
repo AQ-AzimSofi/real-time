@@ -44,9 +44,25 @@ final class AppSettings: ObservableObject {
         visibleSegments = defaults.object(forKey: "visibleSegments") as? Int ?? 4
         fontSize = defaults.object(forKey: "fontSize") as? Double ?? 14
         backgroundOpacity = defaults.object(forKey: "backgroundOpacity") as? Double ?? 0.72
-        apiKey = Keychain.load(account: "gemini-api-key")
-            ?? ProcessInfo.processInfo.environment["GEMINI_API_KEY"]
-            ?? ""
+        let resolved = Self.resolveAPIKey()
+        apiKey = resolved?.key ?? ""
+        apiKeySource = resolved?.source
+    }
+
+    /// Where the key came from, shown in Settings. nil means it was never set.
+    let apiKeySource: String?
+
+    /// Order: process environment, then the first `.env` found, then the Keychain (key typed in Settings).
+    private static func resolveAPIKey() -> (key: String, source: String)? {
+        if let key = ProcessInfo.processInfo.environment["GEMINI_API_KEY"], !key.isEmpty {
+            return (key, "environment variable GEMINI_API_KEY")
+        }
+        for url in EnvFile.candidates {
+            guard let key = EnvFile.value("GEMINI_API_KEY", in: url) else { continue }
+            return (key, url.path)
+        }
+        guard let key = Keychain.load(account: "gemini-api-key") else { return nil }
+        return (key, "Keychain")
     }
 
     var vocabularyTerms: [String] {
@@ -58,6 +74,29 @@ final class AppSettings: ObservableObject {
 
     private func store(_ value: Any, _ key: String) {
         UserDefaults.standard.set(value, forKey: key)
+    }
+}
+
+enum EnvFile {
+    /// The repo root when running the app from `build/`, the working directory for `swift run`, then a per-user config folder.
+    static var candidates: [URL] {
+        let repoRoot = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+        let workingDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/realtime-hud")
+        return [repoRoot, workingDirectory, config].map { $0.appendingPathComponent(".env") }
+    }
+
+    static func value(_ name: String, in url: URL) -> String? {
+        guard let contents = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        let line = contents
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { $0.hasPrefix("\(name)=") || $0.hasPrefix("export \(name)=") }
+        guard let line, let equals = line.firstIndex(of: "=") else { return nil }
+        let value = line[line.index(after: equals)...]
+            .trimmingCharacters(in: .whitespaces)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+        return value.isEmpty ? nil : value
     }
 }
 
