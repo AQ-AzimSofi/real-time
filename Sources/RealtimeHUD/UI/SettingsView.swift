@@ -73,9 +73,9 @@ struct SettingsView: View {
                 Slider(value: $settings.transcriptHeight, in: 80...500, step: 20) {
                     Text("Transcript height \(Int(settings.transcriptHeight))")
                 }
-                Slider(value: $settings.overlayOpacity, in: 0.3...1) { Text("Overall opacity") }
+                Slider(value: $settings.overlayOpacity, in: 0.3...1) { Text("Overall opacity \(Int(settings.overlayOpacity * 100))%") }
                 Slider(value: $settings.fontSize, in: 11...22, step: 1) { Text("Font size \(Int(settings.fontSize))") }
-                Slider(value: $settings.backgroundOpacity, in: 0.2...1) { Text("Background") }
+                Slider(value: $settings.backgroundOpacity, in: 0.2...1) { Text("Background \(Int(settings.backgroundOpacity * 100))%") }
                 Slider(value: $settings.summaryIntervalSeconds, in: 20...180, step: 10) {
                     Text("Summary every \(Int(settings.summaryIntervalSeconds))s")
                 }
