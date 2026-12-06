@@ -10,6 +10,12 @@ let package = Package(
             path: "Sources/RealtimeHUD",
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [.linkedFramework("Carbon")]
-        )
+        ),
+        .testTarget(
+            name: "RealtimeHUDTests",
+            dependencies: ["RealtimeHUD"],
+            path: "Tests/RealtimeHUDTests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
     ]
 )

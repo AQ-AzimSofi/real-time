@@ -157,7 +157,7 @@ final class MeetingRecording {
     }
 
     /// The mixed file must open and be as long as the longest raw track (within half a second).
-    private static func verify(_ url: URL, againstFolder folder: URL) throws {
+    static func verify(_ url: URL, againstFolder folder: URL) throws {
         let longestBytes = [Speaker.me, .them]
             .compactMap { try? FileManager.default.attributesOfItem(atPath: trackURL(in: folder, speaker: $0).path)[.size] as? Int64 }
             .max() ?? 0
