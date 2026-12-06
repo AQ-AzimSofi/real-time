@@ -10,6 +10,32 @@ struct Segment: Identifiable, Equatable {
     var english: String?
 }
 
+enum FragmentJoining {
+    static let maxLength = 120
+
+    static func shouldFlush(_ joined: String) -> Bool {
+        let endsSentence = joined.last.map { "。？！?!".contains($0) } ?? false
+        return endsSentence || joined.count > maxLength
+    }
+}
+
+enum EchoDetection {
+    static let threshold = 0.6
+
+    static func isEcho(_ text: String, of others: String) -> Bool {
+        let mine = bigrams(text)
+        guard !mine.isEmpty, !others.isEmpty else { return false }
+        let shared = mine.intersection(bigrams(others)).count
+        return Double(shared) / Double(mine.count) >= threshold
+    }
+
+    static func bigrams(_ text: String) -> Set<String> {
+        let characters = Array(text.filter { !$0.isWhitespace && !$0.isPunctuation })
+        guard characters.count > 1 else { return [] }
+        return Set((0..<characters.count - 1).map { String(characters[$0...$0 + 1]) })
+    }
+}
+
 @MainActor
 final class SessionController: ObservableObject {
     @Published private(set) var isRunning = false
@@ -331,8 +357,7 @@ final class SessionController: ObservableObject {
         partials[speaker] = joined
         flushTasks[speaker]?.cancel()
 
-        let endsSentence = joined.last.map { "。？！?!".contains($0) } ?? false
-        if endsSentence || joined.count > 120 {
+        if FragmentJoining.shouldFlush(joined) {
             flushPending(speaker)
             return
         }
@@ -369,16 +394,7 @@ final class SessionController: ObservableObject {
         let cutoff = Date().addingTimeInterval(-15)
         let recent = segments.filter { $0.speaker == .them && $0.time >= cutoff }.map(\.japanese)
         let others = (recent + [pendingText[.them], partials[.them]].compactMap { $0 }).joined()
-        let mine = Self.bigrams(text)
-        guard !mine.isEmpty, !others.isEmpty else { return false }
-        let shared = mine.intersection(Self.bigrams(others)).count
-        return Double(shared) / Double(mine.count) >= 0.6
-    }
-
-    private static func bigrams(_ text: String) -> Set<String> {
-        let characters = Array(text.filter { !$0.isWhitespace && !$0.isPunctuation })
-        guard characters.count > 1 else { return [] }
-        return Set((0..<characters.count - 1).map { String(characters[$0...$0 + 1]) })
+        return EchoDetection.isEcho(text, of: others)
     }
 
     private func analyze(_ segment: Segment, context: [String]) {

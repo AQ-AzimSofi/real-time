@@ -8,8 +8,7 @@ final class TranscriptLog {
     static let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("RealtimeHUD", isDirectory: true)
 
-    init(startedAt: Date, engine: String) {
-        let folder = Self.directory
+    init(startedAt: Date, engine: String, directory folder: URL = TranscriptLog.directory) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         let fileFormatter = DateFormatter()
