@@ -82,7 +82,7 @@ struct SettingsView: View {
             }
 
             Section("Hotkeys") {
-                Text("⌃⌥S  start / stop\n⌃⌥Space  edit mode (click, scroll, select text)\n⌃⌥H  show / hide overlay")
+                Text("⌃⌥S  start / stop\n⌃⌥Space  edit mode (click, scroll, select text)\n⌃⌥H  show / hide overlay\n⌃⌥,  open / close this window")
                     .font(.system(.body, design: .monospaced))
             }
         }

@@ -50,6 +50,7 @@ Settings (menu bar icon > Settings):
 | ⌃⌥S | Start / stop |
 | ⌃⌥Space | Edit mode: click, scroll the full history, select text |
 | ⌃⌥H | Show / hide the overlay |
+| ⌃⌥, | Open / close Settings (engine, opacity, display toggles) |
 
 ## Testing without a meeting
 

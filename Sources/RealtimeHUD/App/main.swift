@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeys.register(keyCode: kVK_ANSI_S) { [weak self] in self?.toggleSession() }
         hotKeys.register(keyCode: kVK_Space) { [weak self] in self?.overlay?.toggleInteractive() }
         hotKeys.register(keyCode: kVK_ANSI_H) { [weak self] in self?.overlay?.toggleVisible() }
+        hotKeys.register(keyCode: kVK_ANSI_Comma) { [weak self] in self?.toggleSettings() }
 
         if CommandLine.arguments.contains("--autostart") { toggleSession() }
         if settings.engine == .gemini && settings.apiKey.isEmpty && !CommandLine.arguments.contains("--demo") { openSettings() }
@@ -61,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
         menu.addItem(NSMenuItem(title: "Open transcripts folder", action: #selector(openTranscripts), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ","))
+        menu.addItem(NSMenuItem(title: "Settings… (⌃⌥,)", action: #selector(openSettings), keyEquivalent: ""))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         menu.items.forEach { $0.target = $0.action == #selector(NSApplication.terminate(_:)) ? nil : self }
@@ -143,12 +144,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.open(folder)
     }
 
+    /// The hotkey closes the window when it is already in front, so one shortcut opens and dismisses it.
+    private func toggleSettings() {
+        if let window = settingsWindow, window.isVisible, window.isKeyWindow {
+            window.orderOut(nil)
+            return
+        }
+        openSettings()
+    }
+
     @objc private func openSettings() {
         if settingsWindow == nil {
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(settings: settings, pack: TranslationPackState())))
             window.title = "Realtime HUD Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
+            window.level = .floating
+            window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
             settingsWindow = window
         }
         NSApp.activate()
