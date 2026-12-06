@@ -41,6 +41,7 @@ struct MeetingRecordingTests {
         let directory = try TestSupport.temporaryDirectory()
         let recording = try MeetingRecording(directory: directory, startedAt: Date().addingTimeInterval(-10))
         recording.write(TestSupport.sineBuffer(seconds: 1), from: .me)
+        _ = recording.totalBytes
 
         let meTrack = recording.folder.appendingPathComponent("me.pcm")
         let seconds = Double(try TestSupport.fileSize(meTrack)) / 32_000
