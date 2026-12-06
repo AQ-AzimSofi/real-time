@@ -34,6 +34,8 @@ final class SessionController: ObservableObject {
     private var log: TranscriptLog?
     private var pendingText: [Speaker: String] = [:]
     private var flushTasks: [Speaker: Task<Void, Never>] = [:]
+    private var recorders: [Speaker: AudioRecorder] = [:]
+    private var clearCount = 0
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -94,6 +96,8 @@ final class SessionController: ObservableObject {
         [Speaker.them, .me].forEach(flushPending)
         partials.removeAll()
         levels.removeAll()
+        recorders.values.forEach { $0.close() }
+        recorders.removeAll()
         await refreshSummary()
         log?.finish(summary: summary)
         if !keepStatus { status = "Stopped. Transcript saved to \(log?.url.lastPathComponent ?? "-")" }
@@ -164,8 +168,10 @@ final class SessionController: ObservableObject {
         transcribers[.me] = transcriber
         let capture = MicCapture()
         let meter = makeMeter(for: .me)
+        let recorder = makeRecorder(for: .me)
         try capture.start(echoCancellation: settings.echoCancellation) { buffer in
             meter.record(buffer)
+            recorder?.write(buffer)
             transcriber.append(buffer)
         }
         mic = capture
@@ -180,8 +186,10 @@ final class SessionController: ObservableObject {
         }
         do {
             let meter = makeMeter(for: .them)
+            let recorder = makeRecorder(for: .them)
             try await capture.start { buffer in
                 meter.record(buffer)
+                recorder?.write(buffer)
                 transcriber.append(buffer)
             }
         } catch {
@@ -190,6 +198,29 @@ final class SessionController: ObservableObject {
         }
         transcribers[.them] = transcriber
         system = capture
+    }
+
+    /// Audio goes next to the transcript as <session>_me.m4a and <session>_them.m4a when "Save audio" is on.
+    private func makeRecorder(for speaker: Speaker) -> AudioRecorder? {
+        guard settings.saveAudio, let log else { return nil }
+        let name = log.url.deletingPathExtension().lastPathComponent + "_\(speaker.rawValue).m4a"
+        do {
+            let recorder = try AudioRecorder(url: log.url.deletingLastPathComponent().appendingPathComponent(name))
+            recorders[speaker] = recorder
+            return recorder
+        } catch {
+            DebugLog.write("audio recorder \(speaker.rawValue): \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// Empties the overlay only. The transcript file keeps everything, and the next summary starts from here.
+    func clearScreen() {
+        segments.removeAll()
+        terms.removeAll()
+        summary = .empty
+        summarizedCount = 0
+        clearCount += 1
     }
 
     private func makeMeter(for speaker: Speaker) -> AudioMeter {
@@ -320,8 +351,11 @@ final class SessionController: ObservableObject {
         guard let summarizer, segments.count > summarizedCount else { return }
         let fresh = segments[summarizedCount...].map { "\($0.speaker.label): \($0.japanese)" }
         let target = segments.count
+        let clearCountAtRequest = clearCount
         do {
-            summary = try await summarizer.update(previous: summary, newLines: Array(fresh))
+            let updated = try await summarizer.update(previous: summary, newLines: Array(fresh))
+            guard clearCount == clearCountAtRequest else { return }
+            summary = updated
             summarizedCount = target
         } catch {
             status = "Summary: \(error.localizedDescription)"
