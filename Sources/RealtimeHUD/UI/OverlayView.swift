@@ -14,6 +14,7 @@ final class OverlayState: ObservableObject {
     @Published var transcriptContentHeight: CGFloat = 0
     @Published var summaryContentHeight: CGFloat = 0
     @Published var previewing = false
+    @Published var corner: OverlayCorner = .topLeft
 }
 
 struct OverlayView: View {
@@ -22,6 +23,16 @@ struct OverlayView: View {
     @ObservedObject var state: OverlayState
 
     private var size: CGFloat { settings.fontSize }
+
+    /// The HUD hugs the corner it is pinned to; the rest of the transparent panel passes clicks through.
+    private var panelAlignment: Alignment {
+        switch state.corner {
+        case .topLeft: return .topLeading
+        case .topRight: return .topTrailing
+        case .bottomLeft: return .bottomLeading
+        case .bottomRight: return .bottomTrailing
+        }
+    }
 
     /// Sample text stands in only while Settings is open and nothing real has been transcribed yet.
     private var showsSample: Bool {
@@ -51,7 +62,7 @@ struct OverlayView: View {
                 .stroke(state.interactive ? HUD.green.opacity(0.8) : Color.white.opacity(0.08), lineWidth: 1)
         )
         .opacity(settings.overlayOpacity)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: panelAlignment)
     }
 
     private var header: some View {
@@ -69,6 +80,7 @@ struct OverlayView: View {
                         .foregroundStyle(HUD.muted)
                 }
             }
+            if session.isRecording { recordingBadge }
             if session.isRunning {
                 ForEach([Speaker.me, .them], id: \.self) { speaker in
                     levelBar(speaker)
@@ -90,6 +102,28 @@ struct OverlayView: View {
                     .font(.system(size: size - 4))
                     .foregroundStyle(HUD.green)
             }
+        }
+    }
+
+    /// Elapsed time plus the bytes actually on disk; turns into a warning if the file stops growing.
+    private var recordingBadge: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            let blink = Int(context.date.timeIntervalSinceReferenceDate * 2) % 2 == 0
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(Color.red.opacity(blink ? 1 : 0.35))
+                    .frame(width: 8, height: 8)
+                Text(session.recordingStalled ? "REC 停止中?" : "REC")
+                    .font(.system(size: size - 3, weight: .heavy, design: .monospaced))
+                Text(elapsed(from: session.recordingStartedAt ?? context.date, to: context.date))
+                    .font(.system(size: size - 3, design: .monospaced))
+                Text(String(format: "%.1fMB", Double(session.recordingBytes) / 1_048_576))
+                    .font(.system(size: size - 4, design: .monospaced))
+            }
+            .foregroundStyle(session.recordingStalled ? Color.orange : Color.red)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(Color.red.opacity(0.18)))
         }
     }
 
@@ -180,7 +214,7 @@ struct OverlayView: View {
 
     /// Shown only when idle, in edit mode or while Settings is open, so it never takes space during a meeting.
     private var shortcutHints: some View {
-        Text("⌃⌥S 開始/停止　⌃⌥K クリア　⌃⌥H 隠す　⌃⌥, 設定　⌃⌥Space 操作")
+        Text("⌃⌥S 開始/停止　⌃⌥R 録音　⌃⌥K クリア　⌃⌥H 隠す　⌃⌥, 設定　⌃⌥Space 操作　終了: メニューバー > Quit")
             .font(.system(size: size - 5))
             .foregroundStyle(HUD.muted)
             .padding(.top, 2)

@@ -34,7 +34,11 @@ final class SessionController: ObservableObject {
     private var log: TranscriptLog?
     private var pendingText: [Speaker: String] = [:]
     private var flushTasks: [Speaker: Task<Void, Never>] = [:]
-    private var recorders: [Speaker: AudioRecorder] = [:]
+    private let recordingTap = RecordingTap()
+    private var recordingWatch: Task<Void, Never>?
+    @Published private(set) var recordingStartedAt: Date?
+    @Published private(set) var recordingBytes: Int64 = 0
+    @Published private(set) var recordingStalled = false
     private var clearCount = 0
 
     init(settings: AppSettings) {
@@ -60,6 +64,7 @@ final class SessionController: ObservableObject {
             await stop(keepStatus: true)
             return
         }
+        if settings.saveAudio { startRecording() }
         let notes = problems + (summarizer == nil ? ["summary off: Apple Intelligence disabled"] : [])
         status = notes.isEmpty ? "Listening" : "Listening. \(notes.joined(separator: " / "))"
         startSummaryLoop()
@@ -96,11 +101,11 @@ final class SessionController: ObservableObject {
         [Speaker.them, .me].forEach(flushPending)
         partials.removeAll()
         levels.removeAll()
-        recorders.values.forEach { $0.close() }
-        recorders.removeAll()
+        let recordingResult = isRecording ? await stopRecording() : nil
         await refreshSummary()
         log?.finish(summary: summary)
-        if !keepStatus { status = "Stopped. Transcript saved to \(log?.url.lastPathComponent ?? "-")" }
+        guard !keepStatus else { return }
+        status = recordingResult ?? "Stopped. Transcript saved to \(log?.url.lastPathComponent ?? "-")"
     }
 
     var logURL: URL? { log?.url }
@@ -114,6 +119,8 @@ final class SessionController: ObservableObject {
             Segment(speaker: index % 2 == 0 ? .them : .me, time: Date(), japanese: "追加の発言その\(index + 1)です。議題の確認をお願いします。", english: nil)
         }
         partials = SampleContent.partials
+        recordingStartedAt = Date().addingTimeInterval(-95)
+        recordingBytes = 6_100_000
         terms = SampleContent.terms
         summary = SampleContent.summary
     }
@@ -167,11 +174,14 @@ final class SessionController: ObservableObject {
         try await transcriber.start()
         transcribers[.me] = transcriber
         let capture = MicCapture()
+        capture.onRestart = { [weak self] message in
+            Task { @MainActor in self?.status = message }
+        }
         let meter = makeMeter(for: .me)
-        let recorder = makeRecorder(for: .me)
+        let tap = recordingTap
         try capture.start(echoCancellation: settings.echoCancellation) { buffer in
             meter.record(buffer)
-            recorder?.write(buffer)
+            tap.write(buffer, from: .me)
             transcriber.append(buffer)
         }
         mic = capture
@@ -181,15 +191,18 @@ final class SessionController: ObservableObject {
         let transcriber = makeTranscriber(for: .them)
         try await transcriber.start()
         let capture = SystemAudioCapture()
+        capture.onRestart = { [weak self] message in
+            Task { @MainActor in self?.status = message }
+        }
         capture.onError = { [weak self] error in
             Task { @MainActor in self?.status = "System audio stopped: \(error.localizedDescription)" }
         }
         do {
             let meter = makeMeter(for: .them)
-            let recorder = makeRecorder(for: .them)
+            let tap = recordingTap
             try await capture.start { buffer in
                 meter.record(buffer)
-                recorder?.write(buffer)
+                tap.write(buffer, from: .them)
                 transcriber.append(buffer)
             }
         } catch {
@@ -200,17 +213,73 @@ final class SessionController: ObservableObject {
         system = capture
     }
 
-    /// Audio goes next to the transcript as <session>_me.m4a and <session>_them.m4a when "Save audio" is on.
-    private func makeRecorder(for speaker: Speaker) -> AudioRecorder? {
-        guard settings.saveAudio, let log else { return nil }
-        let name = log.url.deletingPathExtension().lastPathComponent + "_\(speaker.rawValue).m4a"
+    // MARK: - Recording
+
+    var isRecording: Bool { recordingStartedAt != nil }
+
+    func announce(_ message: String) {
+        status = message
+    }
+
+    /// ⌃⌥R: starts a recording at any moment (starting a session first if needed) or stops the current one.
+    func toggleRecording() async {
+        if isRecording {
+            status = await stopRecording()
+            return
+        }
+        if !isRunning { await start() }
+        guard isRunning, !isRecording else { return }
+        startRecording()
+    }
+
+    private func startRecording() {
         do {
-            let recorder = try AudioRecorder(url: log.url.deletingLastPathComponent().appendingPathComponent(name))
-            recorders[speaker] = recorder
-            return recorder
+            let recording = try MeetingRecording(directory: TranscriptLog.directory)
+            recordingTap.current = recording
+            recordingStartedAt = recording.startedAt
+            recordingBytes = 0
+            recordingStalled = false
+            log?.note("● 録音開始")
+            DebugLog.write("recording started: \(recording.folder.lastPathComponent)")
+            watchRecording(recording)
         } catch {
-            DebugLog.write("audio recorder \(speaker.rawValue): \(error.localizedDescription)")
-            return nil
+            status = "Recording could not start: \(error.localizedDescription)"
+        }
+    }
+
+    /// Polls the bytes on disk every second. If they stop growing for 3 s the badge turns into a warning.
+    private func watchRecording(_ recording: MeetingRecording) {
+        recordingWatch?.cancel()
+        recordingWatch = Task { [weak self] in
+            var lastBytes: Int64 = -1
+            var unchangedSeconds = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                let bytes = recording.totalBytes
+                unchangedSeconds = bytes == lastBytes ? unchangedSeconds + 1 : 0
+                lastBytes = bytes
+                self?.recordingBytes = bytes
+                self?.recordingStalled = unchangedSeconds >= 3
+            }
+        }
+    }
+
+    /// Returns a status line describing where the recording went.
+    private func stopRecording() async -> String {
+        guard let recording = recordingTap.current else { return status }
+        recordingTap.current = nil
+        recordingWatch?.cancel()
+        recordingStartedAt = nil
+        recordingStalled = false
+        status = "Saving recording…"
+        do {
+            let url = try await recording.finish()
+            log?.note("■ 録音停止: \(url.lastPathComponent)")
+            DebugLog.write("recording saved: \(url.lastPathComponent)")
+            return "Recording saved: \(url.lastPathComponent)"
+        } catch {
+            DebugLog.write("recording finalize failed: \(error.localizedDescription)")
+            return "Recording kept as raw audio in \(recording.folder.lastPathComponent): \(error.localizedDescription)"
         }
     }
 

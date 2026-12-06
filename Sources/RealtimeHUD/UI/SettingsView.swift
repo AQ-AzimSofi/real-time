@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import Translation
 
@@ -57,7 +58,7 @@ struct SettingsView: View {
             Section("Audio sources") {
                 Toggle("Microphone (自分)", isOn: $settings.captureMic)
                 Toggle("Mac audio output: Zoom / Meet / Teams (相手)", isOn: $settings.captureSystem)
-                Toggle("Save audio (.m4a next to the transcript)", isOn: $settings.saveAudio)
+                Toggle("Record automatically when a session starts (⌃⌥R records any time)", isOn: $settings.saveAudio)
                 Toggle("Echo cancellation on mic (for speakers without headphones)", isOn: $settings.echoCancellation)
             }
 
@@ -65,6 +66,22 @@ struct SettingsView: View {
                 TextEditor(text: $settings.vocabulary)
                     .font(.body)
                     .frame(height: 70)
+            }
+
+            Section("Position") {
+                Picker("Screen", selection: $settings.overlayScreen) {
+                    Text("Built-in display (recommended)").tag("builtin")
+                    ForEach(NSScreen.screens.filter { !$0.isBuiltIn }, id: \.localizedName) { screen in
+                        Text(screen.localizedName).tag(screen.localizedName)
+                    }
+                }
+                Picker("Corner", selection: $settings.overlayCorner) {
+                    ForEach(OverlayCorner.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Text("The overlay is always hidden from screen sharing and recordings, whichever screen it is on.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Overlay") {
@@ -86,7 +103,7 @@ struct SettingsView: View {
             }
 
             Section("Hotkeys") {
-                Text("⌃⌥S  start / stop\n⌃⌥Space  edit mode (click, scroll, select text)\n⌃⌥H  show / hide overlay\n⌃⌥,  open / close this window\n⌃⌥K  clear the screen (the saved transcript keeps everything)")
+                Text("⌃⌥S  start / stop\n⌃⌥Space  edit mode (click, scroll, select text)\n⌃⌥H  show / hide overlay\n⌃⌥,  open / close this window\n⌃⌥K  clear the screen (the saved transcript keeps everything)\n⌃⌥R  start / stop recording\nQuit: menu bar icon > Quit")
                     .font(.system(.body, design: .monospaced))
             }
         }

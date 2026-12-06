@@ -29,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         hotKeys.register(keyCode: kVK_ANSI_H) { [weak self] in self?.overlay?.toggleVisible() }
         hotKeys.register(keyCode: kVK_ANSI_Comma) { [weak self] in self?.toggleSettings() }
         hotKeys.register(keyCode: kVK_ANSI_K) { [weak self] in self?.clearScreen() }
+        hotKeys.register(keyCode: kVK_ANSI_R) { [weak self] in self?.toggleRecording() }
+        recoverCrashedRecordings()
 
         if CommandLine.arguments.contains("--autostart") { toggleSession() }
         if settings.engine == .gemini && settings.apiKey.isEmpty && !CommandLine.arguments.contains("--demo") { openSettings() }
@@ -64,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let login = NSMenuItem(title: "Launch at login", action: #selector(toggleLaunchAtLogin(_:)), keyEquivalent: "")
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
+        menu.addItem(NSMenuItem(title: "Start / stop recording (⌃⌥R)", action: #selector(toggleRecording), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Clear screen (⌃⌥K)", action: #selector(clearScreen), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Open current transcript", action: #selector(openCurrentTranscript), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Open transcripts folder", action: #selector(openTranscripts), keyEquivalent: ""))
@@ -142,6 +145,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         overlay?.toggleVisible()
     }
 
+    @objc private func toggleRecording() {
+        Task { await session.toggleRecording() }
+    }
+
+    private func recoverCrashedRecordings() {
+        let launchedAt = Date()
+        Task {
+            let recovered = await MeetingRecording.recoverLeftovers(in: TranscriptLog.directory, createdBefore: launchedAt)
+            guard !recovered.isEmpty else { return }
+            session.announce("Recovered \(recovered.count) unfinished recording(s): \(recovered.map(\.lastPathComponent).joined(separator: ", "))")
+        }
+    }
+
     @objc private func clearScreen() {
         session.clearScreen()
     }
@@ -189,9 +205,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Opens Settings to the right of the HUD so the preview in the top-left corner stays visible.
     private func placeBesideOverlay(_ window: NSWindow?) {
-        guard let window, let screen = NSScreen.main else { return }
+        guard let window, let screen = overlay?.targetScreen else { return }
         let visible = screen.visibleFrame
-        let x = min(visible.minX + 520, visible.maxX - window.frame.width)
+        let onLeft = settings.overlayCorner.isLeft
+        let x = onLeft ? min(visible.minX + 520, visible.maxX - window.frame.width) : max(visible.minX, visible.maxX - 520 - window.frame.width)
         window.setFrameTopLeftPoint(NSPoint(x: x, y: visible.maxY - 8))
     }
 
