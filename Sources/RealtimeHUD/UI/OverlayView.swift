@@ -12,6 +12,7 @@ private enum HUD {
 final class OverlayState: ObservableObject {
     @Published var interactive = false
     @Published var transcriptContentHeight: CGFloat = 0
+    @Published var previewing = false
 }
 
 struct OverlayView: View {
@@ -21,12 +22,21 @@ struct OverlayView: View {
 
     private var size: CGFloat { settings.fontSize }
 
+    /// Sample text stands in only while Settings is open and nothing real has been transcribed yet.
+    private var showsSample: Bool {
+        state.previewing && session.segments.isEmpty && session.partials.isEmpty
+    }
+    private var segments: [Segment] { showsSample ? SampleContent.segments : session.segments }
+    private var partials: [Speaker: String] { showsSample ? SampleContent.partials : session.partials }
+    private var terms: [Term] { showsSample ? SampleContent.terms : session.terms }
+    private var summary: MeetingSummary { showsSample ? SampleContent.summary : session.summary }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
             transcript
-            if settings.showTerms && !session.terms.isEmpty { termsSection }
-            if settings.showSummary && (!session.summary.points.isEmpty || !session.summary.todos.isEmpty) { summarySection }
+            if settings.showTerms && !terms.isEmpty { termsSection }
+            if settings.showSummary && (!summary.points.isEmpty || !summary.todos.isEmpty) { summarySection }
         }
         .padding(12)
         .frame(width: 460, alignment: .leading)
@@ -62,6 +72,11 @@ struct OverlayView: View {
                     levelBar(speaker)
                 }
             }
+            if showsSample {
+                Text("プレビュー")
+                    .font(.system(size: size - 4, weight: .bold))
+                    .foregroundStyle(HUD.term)
+            }
             Text(session.status)
                 .font(.system(size: size - 4))
                 .foregroundStyle(HUD.muted)
@@ -95,7 +110,7 @@ struct OverlayView: View {
     /// Older lines can be scrolled back to in edit mode (⌃⌥Space).
     private var transcript: some View {
         ScrollView {
-            segmentList(session.segments)
+            segmentList(segments)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { state.transcriptContentHeight = $0 }
         }
         .scrollIndicators(state.interactive ? .automatic : .hidden)
@@ -110,11 +125,11 @@ struct OverlayView: View {
                 segmentRow(segment).id(segment.id)
             }
             ForEach([Speaker.them, .me], id: \.self) { speaker in
-                if let partial = session.partials[speaker], !partial.isEmpty {
+                if let partial = partials[speaker], !partial.isEmpty {
                     row(speaker: speaker, japanese: partial, english: nil, isPartial: true)
                 }
             }
-            if segments.isEmpty && session.partials.isEmpty {
+            if segments.isEmpty && partials.isEmpty {
                 Text(session.isRunning ? "聞き取り中…" : "⌃⌥S で開始")
                     .font(.system(size: size))
                     .foregroundStyle(HUD.muted)
@@ -151,7 +166,7 @@ struct OverlayView: View {
     private var termsSection: some View {
         VStack(alignment: .leading, spacing: 3) {
             sectionTitle("用語")
-            ForEach(Array(session.terms.prefix(state.interactive ? 20 : 3))) { term in
+            ForEach(Array(terms.prefix(state.interactive ? 20 : 3))) { term in
                 Text("\(Text(term.term).bold())\(term.reading.map { "（\($0)）" } ?? "")\(Text(" — \(term.meaning)").foregroundColor(HUD.english))")
                     .font(.system(size: size - 2))
                     .foregroundStyle(HUD.term)
@@ -164,13 +179,13 @@ struct OverlayView: View {
     private var summarySection: some View {
         VStack(alignment: .leading, spacing: 3) {
             sectionTitle("要約")
-            ForEach(session.summary.points, id: \.self) { point in
+            ForEach(summary.points, id: \.self) { point in
                 Text("• \(point)")
                     .font(.system(size: size - 2))
                     .foregroundStyle(HUD.summary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(session.summary.todos, id: \.self) { todo in
+            ForEach(summary.todos, id: \.self) { todo in
                 Text("→ \(todo)")
                     .font(.system(size: size - 2, weight: .semibold))
                     .foregroundStyle(HUD.term)

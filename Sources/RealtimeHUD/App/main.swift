@@ -4,7 +4,7 @@ import ServiceManagement
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let settings = AppSettings.shared
     private lazy var session = SessionController(settings: settings)
     private var overlay: OverlayPanel?
@@ -147,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The hotkey closes the window when it is already in front, so one shortcut opens and dismisses it.
     private func toggleSettings() {
         if let window = settingsWindow, window.isVisible, window.isKeyWindow {
-            window.orderOut(nil)
+            window.close()
             return
         }
         openSettings()
@@ -161,18 +161,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.isReleasedWhenClosed = false
             window.level = .floating
             window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+            window.delegate = self
             settingsWindow = window
         }
         NSApp.activate()
-        settingsWindow?.center()
+        placeBesideOverlay(settingsWindow)
         settingsWindow?.makeKeyAndOrderFront(nil)
+        overlay?.setPreview(true)
+    }
+
+    /// Opens Settings to the right of the HUD so the preview in the top-left corner stays visible.
+    private func placeBesideOverlay(_ window: NSWindow?) {
+        guard let window, let screen = NSScreen.main else { return }
+        let visible = screen.visibleFrame
+        let x = min(visible.minX + 520, visible.maxX - window.frame.width)
+        window.setFrameTopLeftPoint(NSPoint(x: x, y: visible.maxY - 8))
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === settingsWindow else { return }
+        overlay?.setPreview(false)
     }
 }
 
 if let index = CommandLine.arguments.firstIndex(of: "--snapshot"), CommandLine.arguments.count > index + 1 {
     let lines = CommandLine.arguments.firstIndex(of: "--lines").flatMap { Int(CommandLine.arguments[$0 + 1]) } ?? 0
     _ = NSApplication.shared
-    MainActor.assumeIsolated { TestHarness.snapshot(to: CommandLine.arguments[index + 1], extraLines: lines) }
+    MainActor.assumeIsolated { TestHarness.snapshot(to: CommandLine.arguments[index + 1], extraLines: lines, preview: CommandLine.arguments.contains("--preview")) }
 } else if CommandLine.arguments.contains("--test") {
     TestHarness.run(arguments: CommandLine.arguments)
 } else {

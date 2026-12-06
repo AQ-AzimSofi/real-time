@@ -49,6 +49,12 @@ final class OverlayPanel: NSPanel {
         makeKeyAndOrderFront(nil)
     }
 
+    func setPreview(_ enabled: Bool) {
+        state.previewing = enabled
+        guard enabled else { return }
+        orderFrontRegardless()
+    }
+
     func toggleVisible() {
         if isVisible {
             orderOut(nil)

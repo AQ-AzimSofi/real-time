@@ -27,13 +27,15 @@ enum TestHarness {
         RunLoop.main.run()
     }
 
-    /// `RealtimeHUD --snapshot <out.png> [--lines N]` renders the overlay with demo content in an offscreen window,
+    /// `RealtimeHUD --snapshot <out.png> [--lines N] [--preview]` renders the overlay with demo content in an offscreen window,
     /// since the live panel is hidden from screen capture. A real window is needed for ScrollView to draw.
     @MainActor
-    static func snapshot(to path: String, extraLines: Int) {
+    static func snapshot(to path: String, extraLines: Int, preview: Bool) {
         let session = SessionController(settings: AppSettings.shared)
-        session.loadDemo(extraLines: extraLines)
-        let view = OverlayView(session: session, settings: AppSettings.shared, state: OverlayState())
+        let state = OverlayState()
+        state.previewing = preview
+        if !preview { session.loadDemo(extraLines: extraLines) }
+        let view = OverlayView(session: session, settings: AppSettings.shared, state: state)
             .frame(width: 480, height: 560, alignment: .topLeading)
             .background(Color(red: 0.93, green: 0.94, blue: 0.96))
         let hosting = NSHostingView(rootView: view)

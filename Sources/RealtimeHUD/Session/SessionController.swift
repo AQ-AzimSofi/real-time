@@ -106,24 +106,12 @@ final class SessionController: ObservableObject {
         startedAt = Date().addingTimeInterval(-754)
         isRunning = true
         status = "Listening"
-        segments = [
-            Segment(speaker: .them, time: Date(), japanese: "お疲れ様です。来週のリリースについてですが、稟議がまだ通っていないので、検収は木曜日にずらしたいと思います。", english: "Thanks for your work. About next week's release: the ringi approval hasn't gone through yet, so I'd like to move acceptance testing to Thursday."),
-            Segment(speaker: .me, time: Date(), japanese: "承知しました。PRのレビューは水曜日までに対応します。", english: "Understood. I'll finish the PR review by Wednesday."),
-            Segment(speaker: .them, time: Date(), japanese: "それと、SLAの件は先方とすり合わせが必要です。", english: "Also, we need to align with the client on the SLA."),
-        ]
-        segments += (0..<extraLines).map { index in
+        segments = SampleContent.segments + (0..<extraLines).map { index in
             Segment(speaker: index % 2 == 0 ? .them : .me, time: Date(), japanese: "追加の発言その\(index + 1)です。議題の確認をお願いします。", english: nil)
         }
-        partials = [.them: "では来週の定例で"]
-        terms = [
-            Term(term: "稟議", reading: "りんぎ", meaning: "Internal approval process for a proposal or spending"),
-            Term(term: "検収", reading: "けんしゅう", meaning: "Client acceptance inspection of delivered work"),
-            Term(term: "すり合わせ", reading: "すりあわせ", meaning: "Aligning details between parties"),
-        ]
-        summary = MeetingSummary(
-            points: ["Release next week blocked on internal approval (ringi)", "Acceptance testing moved to Thursday"],
-            todos: ["You: finish PR review by Wednesday", "Align SLA with the client"]
-        )
+        partials = SampleContent.partials
+        terms = SampleContent.terms
+        summary = SampleContent.summary
     }
 
     // MARK: - Setup
