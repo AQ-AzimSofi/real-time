@@ -12,6 +12,7 @@ private enum HUD {
 final class OverlayState: ObservableObject {
     @Published var interactive = false
     @Published var transcriptContentHeight: CGFloat = 0
+    @Published var summaryContentHeight: CGFloat = 0
     @Published var previewing = false
 }
 
@@ -37,6 +38,7 @@ struct OverlayView: View {
             transcript
             if settings.showTerms && !terms.isEmpty { termsSection }
             if settings.showSummary && (!summary.points.isEmpty || !summary.todos.isEmpty) { summarySection }
+            if !session.isRunning || state.interactive || state.previewing { shortcutHints }
         }
         .padding(12)
         .frame(width: 460, alignment: .leading)
@@ -176,9 +178,28 @@ struct OverlayView: View {
         }
     }
 
+    /// Shown only when idle, in edit mode or while Settings is open, so it never takes space during a meeting.
+    private var shortcutHints: some View {
+        Text("⌃⌥S 開始/停止　⌃⌥K クリア　⌃⌥H 隠す　⌃⌥, 設定　⌃⌥Space 操作")
+            .font(.system(size: size - 5))
+            .foregroundStyle(HUD.muted)
+            .padding(.top, 2)
+    }
+
     private var summarySection: some View {
         VStack(alignment: .leading, spacing: 3) {
             sectionTitle("要約")
+            ScrollView {
+                summaryList
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { state.summaryContentHeight = $0 }
+            }
+            .scrollIndicators(state.interactive ? .automatic : .hidden)
+            .frame(height: min(max(state.summaryContentHeight, 1), settings.summaryHeight))
+        }
+    }
+
+    private var summaryList: some View {
+        VStack(alignment: .leading, spacing: 3) {
             ForEach(summary.points, id: \.self) { point in
                 Text("• \(point)")
                     .font(.system(size: size - 2))

@@ -57,6 +57,7 @@ struct SettingsView: View {
             Section("Audio sources") {
                 Toggle("Microphone (自分)", isOn: $settings.captureMic)
                 Toggle("Mac audio output: Zoom / Meet / Teams (相手)", isOn: $settings.captureSystem)
+                Toggle("Save audio (.m4a next to the transcript)", isOn: $settings.saveAudio)
                 Toggle("Echo cancellation on mic (for speakers without headphones)", isOn: $settings.echoCancellation)
             }
 
@@ -73,6 +74,9 @@ struct SettingsView: View {
                 Slider(value: $settings.transcriptHeight, in: 80...500, step: 20) {
                     Text("Transcript height \(Int(settings.transcriptHeight))")
                 }
+                Slider(value: $settings.summaryHeight, in: 40...400, step: 20) {
+                    Text("Summary height \(Int(settings.summaryHeight))")
+                }
                 Slider(value: $settings.overlayOpacity, in: 0.3...1) { Text("Overall opacity \(Int(settings.overlayOpacity * 100))%") }
                 Slider(value: $settings.fontSize, in: 11...22, step: 1) { Text("Font size \(Int(settings.fontSize))") }
                 Slider(value: $settings.backgroundOpacity, in: 0.2...1) { Text("Background \(Int(settings.backgroundOpacity * 100))%") }
@@ -82,7 +86,7 @@ struct SettingsView: View {
             }
 
             Section("Hotkeys") {
-                Text("⌃⌥S  start / stop\n⌃⌥Space  edit mode (click, scroll, select text)\n⌃⌥H  show / hide overlay\n⌃⌥,  open / close this window")
+                Text("⌃⌥S  start / stop\n⌃⌥Space  edit mode (click, scroll, select text)\n⌃⌥H  show / hide overlay\n⌃⌥,  open / close this window\n⌃⌥K  clear the screen (the saved transcript keeps everything)")
                     .font(.system(.body, design: .monospaced))
             }
         }
