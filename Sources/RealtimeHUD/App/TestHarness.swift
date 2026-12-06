@@ -130,11 +130,18 @@ enum TestHarness {
         try await Task.sleep(for: .seconds(3))
         for task in pendingAnalyses { await task.value }
 
-        guard let summarizer, !finals.isEmpty else { return }
+        guard !finals.isEmpty else { throw HarnessError.noFinalTranscript }
+        guard let summarizer else { return }
         let summary = try await summarizer.update(previous: .empty, newLines: finals.map { "相手: \($0)" })
         print("SUMMARY:")
         summary.points.forEach { print("  • \($0)") }
         summary.todos.forEach { print("  → \($0)") }
+    }
+
+    enum HarnessError: LocalizedError {
+        case noFinalTranscript
+
+        var errorDescription: String? { "No FINAL transcript arrived" }
     }
 
     /// Feeds the file in 100 ms chunks at real-time pace, like live capture would.
