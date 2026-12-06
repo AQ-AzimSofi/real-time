@@ -31,6 +31,8 @@ final class AppSettings: ObservableObject {
     @Published var showSummary: Bool { didSet { store(showSummary, "showSummary") } }
     @Published var transcriptHeight: Double { didSet { store(transcriptHeight, "transcriptHeight") } }
     @Published var overlayOpacity: Double { didSet { store(overlayOpacity, "overlayOpacity") } }
+    @Published var summaryHeight: Double { didSet { store(summaryHeight, "summaryHeight") } }
+    @Published var saveAudio: Bool { didSet { store(saveAudio, "saveAudio") } }
     @Published var fontSize: Double { didSet { store(fontSize, "fontSize") } }
     @Published var backgroundOpacity: Double { didSet { store(backgroundOpacity, "backgroundOpacity") } }
     @Published var apiKey: String { didSet { Keychain.save(apiKey, account: "gemini-api-key") } }
@@ -50,6 +52,8 @@ final class AppSettings: ObservableObject {
         showSummary = defaults.object(forKey: "showSummary") as? Bool ?? true
         transcriptHeight = defaults.object(forKey: "transcriptHeight") as? Double ?? 180
         overlayOpacity = defaults.object(forKey: "overlayOpacity") as? Double ?? 1
+        summaryHeight = defaults.object(forKey: "summaryHeight") as? Double ?? 120
+        saveAudio = defaults.object(forKey: "saveAudio") as? Bool ?? false
         fontSize = defaults.object(forKey: "fontSize") as? Double ?? 14
         backgroundOpacity = defaults.object(forKey: "backgroundOpacity") as? Double ?? 0.72
         let resolved = Self.resolveAPIKey()
