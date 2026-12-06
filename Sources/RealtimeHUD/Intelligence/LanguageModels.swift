@@ -1,16 +1,23 @@
 import Foundation
 import FoundationModels
 
+/// The JSON shape a prompt expects. Gemini follows the prompt; the on-device model is constrained to it.
+indirect enum JSONShape {
+    case string
+    case array(JSONShape)
+    case object([(name: String, shape: JSONShape)])
+}
+
 protocol TextModel {
-    /// Returns the model's raw text, expected to be a JSON object as instructed by `system`.
-    func generateJSON(system: String, prompt: String) async throws -> String
+    /// Returns the model's raw text, a JSON object in the given shape.
+    func generateJSON(system: String, prompt: String, shape: JSONShape) async throws -> String
 }
 
 struct GeminiTextModel: TextModel {
     let apiKey: String
     let model: String
 
-    func generateJSON(system: String, prompt: String) async throws -> String {
+    func generateJSON(system: String, prompt: String, shape: JSONShape) async throws -> String {
         let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -45,11 +52,30 @@ struct AppleOnDeviceModel: TextModel {
             && SystemLanguageModel.default.supportsLocale(Locale(identifier: "ja-JP"))
     }
 
-    func generateJSON(system: String, prompt: String) async throws -> String {
+    /// Guided generation: the small model cannot leave out or rename fields, which it otherwise often does.
+    func generateJSON(system: String, prompt: String, shape: JSONShape) async throws -> String {
         guard Self.isAvailable else { throw ModelError.onDeviceUnavailable }
         let session = LanguageModelSession(instructions: system)
-        let response = try await session.respond(to: prompt)
-        return response.content
+        let schema = try GenerationSchema(root: Self.dynamicSchema(shape, name: "Answer"), dependencies: [])
+        // Without a cap the small model sometimes rambles past its 4k-token context window.
+        let response = try await session.respond(
+            to: prompt, schema: schema, options: GenerationOptions(maximumResponseTokens: 400)
+        )
+        return response.content.jsonString
+    }
+
+    private static func dynamicSchema(_ shape: JSONShape, name: String) -> DynamicGenerationSchema {
+        switch shape {
+        case .string:
+            return DynamicGenerationSchema(type: String.self)
+        case .array(let item):
+            return DynamicGenerationSchema(arrayOf: dynamicSchema(item, name: name + "Item"))
+        case .object(let fields):
+            let properties = fields.map { field in
+                DynamicGenerationSchema.Property(name: field.name, schema: dynamicSchema(field.shape, name: name + field.name.capitalized))
+            }
+            return DynamicGenerationSchema(name: name, properties: properties)
+        }
     }
 }
 
