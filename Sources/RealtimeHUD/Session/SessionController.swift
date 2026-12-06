@@ -28,6 +28,8 @@ final class SessionController: ObservableObject {
     private var summaryTask: Task<Void, Never>?
     private var summarizedCount = 0
     private var log: TranscriptLog?
+    private var pendingText: [Speaker: String] = [:]
+    private var flushTasks: [Speaker: Task<Void, Never>] = [:]
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -68,6 +70,7 @@ final class SessionController: ObservableObject {
         system = nil
         for transcriber in transcribers.values { await transcriber.stop() }
         transcribers.removeAll()
+        [Speaker.them, .me].forEach(flushPending)
         partials.removeAll()
         await refreshSummary()
         log?.finish(summary: summary)
@@ -175,15 +178,43 @@ final class SessionController: ObservableObject {
         guard isRunning else { return }
         switch event {
         case .partial(let text):
-            partials[speaker] = text
+            partials[speaker] = (pendingText[speaker] ?? "") + text
         case .final(let text):
-            partials[speaker] = nil
-            appendSegment(text.trimmingCharacters(in: .whitespacesAndNewlines), speaker: speaker)
+            collectFinal(text.trimmingCharacters(in: .whitespacesAndNewlines), speaker: speaker)
         case .status(let message):
             status = message
         case .error(let message):
             status = message
         }
+    }
+
+    /// Gemini finalizes on short pauses, often mid-sentence. Fragments are joined until the sentence ends
+    /// or the speaker is quiet for 2 s, so translation sees whole sentences.
+    private func collectFinal(_ text: String, speaker: Speaker) {
+        guard !text.isEmpty else { return }
+        let joined = (pendingText[speaker] ?? "") + text
+        pendingText[speaker] = joined
+        partials[speaker] = joined
+        flushTasks[speaker]?.cancel()
+
+        let endsSentence = joined.last.map { "。？！?!".contains($0) } ?? false
+        if endsSentence || joined.count > 120 {
+            flushPending(speaker)
+            return
+        }
+        flushTasks[speaker] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            self?.flushPending(speaker)
+        }
+    }
+
+    private func flushPending(_ speaker: Speaker) {
+        flushTasks[speaker]?.cancel()
+        flushTasks[speaker] = nil
+        guard let text = pendingText.removeValue(forKey: speaker) else { return }
+        partials[speaker] = nil
+        appendSegment(text, speaker: speaker)
     }
 
     private func appendSegment(_ text: String, speaker: Speaker) {
