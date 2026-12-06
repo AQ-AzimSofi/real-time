@@ -1,0 +1,57 @@
+# Realtime HUD
+
+A macOS menu bar app that pins a glasses-style HUD to the top-left corner of the screen during meetings:
+live Japanese transcription, English translation, term lookups and a running summary.
+
+- Mic is labelled 自分 and Mac audio output (Zoom / Meet / Teams) is labelled 相手; each source is a separate stream.
+- The overlay sits above full-screen apps, appears on every Space, and is hidden from screen sharing.
+- Clicks pass through the overlay until edit mode is turned on.
+- Every session is saved as Markdown in `~/Documents/RealtimeHUD/`.
+
+## Engines
+
+| | Gemini (cloud) | Apple (on-device) |
+| --- | --- | --- |
+| Transcription | `gemini-3.5-transcribe-live` (Live API, WebSocket) | SpeechAnalyzer / SpeechTranscriber (`ja-JP`) |
+| Translation + terms | `gemini-3.5-flash-lite`, one call per utterance | Translation framework, plus the on-device LLM for terms |
+| Summary | `gemini-3.5-flash-lite`, rolling, every 60 s | Foundation Models (needs Apple Intelligence) |
+| Data leaves the Mac | Yes | No |
+
+## Build and run
+
+Requires macOS 26 and the Swift toolchain (Command Line Tools is enough; Xcode is not needed).
+
+```sh
+./scripts/build-app.sh
+open "build/Realtime HUD.app"
+```
+
+On first start, macOS asks for Microphone and Screen & System Audio Recording permission. The build is ad-hoc signed, so these permissions have to be granted again after each rebuild.
+
+Settings (menu bar icon > Settings):
+
+- Gemini API key (stored in the Keychain)
+- Vocabulary: names and project terms that improve recognition, for example `検収, SLA, 稟議`
+- For the Apple engine: the "Download ja→en translation pack" button, and Apple Intelligence turned on in System Settings
+
+## Hotkeys
+
+| Keys | Action |
+| --- | --- |
+| ⌃⌥S | Start / stop |
+| ⌃⌥Space | Edit mode: click, scroll the full history, select text |
+| ⌃⌥H | Show / hide the overlay |
+
+## Testing without a meeting
+
+```sh
+say -v Kyoko -o /tmp/ja.aiff "来週のリリースは稟議が通ってから検収します"
+GEMINI_API_KEY=... .build/debug/RealtimeHUD --test /tmp/ja.aiff --engine gemini
+.build/debug/RealtimeHUD --test /tmp/ja.aiff --engine apple
+.build/debug/RealtimeHUD --snapshot /tmp/overlay.png   # renders the overlay with sample content
+```
+
+## Notes
+
+- Use headphones, or turn on "Echo cancellation" in Settings, so the mic does not pick up the other side a second time.
+- A Gemini transcription session lasts at most 10 minutes. The app rotates the WebSocket every 9 minutes without dropping audio.
