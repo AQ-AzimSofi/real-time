@@ -23,7 +23,7 @@ final class GeminiLiveTranscriber: Transcriber {
     private let config: Config
     private let queue = DispatchQueue(label: "realtimehud.gemini-live")
     private let session = URLSession(configuration: .default)
-    private let chunkBytes = 3_200
+    private let chunkBytes = 1_600
     private let backlogLimitBytes = 32_000 * 30
     private let rotationInterval: TimeInterval = 9 * 60
 
@@ -96,6 +96,12 @@ final class GeminiLiveTranscriber: Transcriber {
                 "model": "models/\(config.model)",
                 "generationConfig": ["responseModalities": ["TEXT"]],
                 "inputAudioTranscription": transcription,
+                "realtimeInputConfig": [
+                    "automaticActivityDetection": [
+                        "startOfSpeechSensitivity": "START_SENSITIVITY_HIGH",
+                        "prefixPaddingMs": 20,
+                    ]
+                ],
             ]
         ]
     }

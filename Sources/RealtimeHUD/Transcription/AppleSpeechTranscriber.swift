@@ -25,7 +25,7 @@ final class AppleSpeechTranscriber: Transcriber {
         let transcriber = SpeechTranscriber(
             locale: supported,
             transcriptionOptions: [],
-            reportingOptions: [.volatileResults],
+            reportingOptions: [.volatileResults, .fastResults],
             attributeOptions: []
         )
         try await installAssetsIfNeeded(for: transcriber)
