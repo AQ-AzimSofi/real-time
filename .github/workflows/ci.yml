@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
+jobs:
+  build-and-test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain versions
+        run: |
+          xcodebuild -version
+          swift --version
+          xcrun --show-sdk-version
+
+      - name: Build (release)
+        run: swift build -c release
+
+      - name: Unit tests
+        run: swift test
+
+      - name: Build app bundle
+        run: ./scripts/build-app.sh
+
+      - name: Render overlay snapshot
+        run: .build/release/RealtimeHUD --snapshot "$RUNNER_TEMP/overlay.png" --preview
+
+      - name: Upload snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: overlay-snapshot
+          path: ${{ runner.temp }}/overlay.png
+          if-no-files-found: error
+
+  live:
+    needs: build-and-test
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for GEMINI_API_KEY
+        id: key
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -n "$GEMINI_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "GEMINI_API_KEY is not set; skipping live checks"
+          fi
+
+      - name: Build (release)
+        if: steps.key.outputs.present == 'true'
+        run: swift build -c release
+
+      - name: Transcribe fixture with Gemini
+        if: steps.key.outputs.present == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: .build/release/RealtimeHUD --test Tests/Fixtures/japanese-short.m4a --engine gemini
+
+      - name: Explain sample meeting with Gemini
+        if: steps.key.outputs.present == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: .build/release/RealtimeHUD --explain --engine gemini
