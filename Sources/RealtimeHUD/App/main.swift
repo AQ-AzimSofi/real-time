@@ -1,0 +1,111 @@
+import AppKit
+import Carbon.HIToolbox
+import SwiftUI
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let settings = AppSettings.shared
+    private lazy var session = SessionController(settings: settings)
+    private var overlay: OverlayPanel?
+    private var statusItem: NSStatusItem?
+    private var settingsWindow: NSWindow?
+    private let hotKeys = HotKeys()
+    private var startItem: NSMenuItem?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let panel = OverlayPanel(session: session, settings: settings)
+        panel.orderFrontRegardless()
+        if CommandLine.arguments.contains("--demo") {
+            session.loadDemo()
+            panel.sharingType = .readOnly
+        }
+        overlay = panel
+
+        setUpStatusItem()
+        hotKeys.register(keyCode: kVK_ANSI_S) { [weak self] in self?.toggleSession() }
+        hotKeys.register(keyCode: kVK_Space) { [weak self] in self?.overlay?.toggleInteractive() }
+        hotKeys.register(keyCode: kVK_ANSI_H) { [weak self] in self?.overlay?.toggleVisible() }
+
+        if settings.engine == .gemini && settings.apiKey.isEmpty && !CommandLine.arguments.contains("--demo") { openSettings() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        let semaphore = DispatchSemaphore(value: 0)
+        Task {
+            await session.stop()
+            semaphore.signal()
+        }
+        _ = semaphore.wait(timeout: .now() + 3)
+    }
+
+    private func setUpStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.image = NSImage(systemSymbolName: "captions.bubble", accessibilityDescription: "Realtime HUD")
+        let menu = NSMenu()
+        let start = NSMenuItem(title: "Start (⌃⌥S)", action: #selector(toggleSession), keyEquivalent: "")
+        menu.addItem(start)
+        menu.addItem(NSMenuItem(title: "Edit overlay (⌃⌥Space)", action: #selector(toggleInteractive), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Show / hide overlay (⌃⌥H)", action: #selector(toggleOverlay), keyEquivalent: ""))
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Open transcripts folder", action: #selector(openTranscripts), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ","))
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.items.forEach { $0.target = $0.action == #selector(NSApplication.terminate(_:)) ? nil : self }
+        item.menu = menu
+        statusItem = item
+        startItem = start
+    }
+
+    @objc private func toggleSession() {
+        session.toggle()
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            startItem?.title = session.isRunning ? "Stop (⌃⌥S)" : "Start (⌃⌥S)"
+            statusItem?.button?.image = NSImage(
+                systemSymbolName: session.isRunning ? "captions.bubble.fill" : "captions.bubble",
+                accessibilityDescription: "Realtime HUD"
+            )
+        }
+    }
+
+    @objc private func toggleInteractive() {
+        overlay?.toggleInteractive()
+    }
+
+    @objc private func toggleOverlay() {
+        overlay?.toggleVisible()
+    }
+
+    @objc private func openTranscripts() {
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("RealtimeHUD", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(folder)
+    }
+
+    @objc private func openSettings() {
+        if settingsWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(settings: settings, pack: TranslationPackState())))
+            window.title = "Realtime HUD Settings"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            settingsWindow = window
+        }
+        NSApp.activate()
+        settingsWindow?.center()
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+}
+
+if let index = CommandLine.arguments.firstIndex(of: "--snapshot"), CommandLine.arguments.count > index + 1 {
+    MainActor.assumeIsolated { TestHarness.snapshot(to: CommandLine.arguments[index + 1]) }
+} else if CommandLine.arguments.contains("--test") {
+    TestHarness.run(arguments: CommandLine.arguments)
+} else {
+    let app = NSApplication.shared
+    let delegate = MainActor.assumeIsolated { AppDelegate() }
+    app.delegate = delegate
+    app.setActivationPolicy(.accessory)
+    app.run()
+}
