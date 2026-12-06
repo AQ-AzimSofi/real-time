@@ -9,6 +9,12 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/RealtimeHUD "$APP/Contents/MacOS/RealtimeHUD"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-# Ad-hoc signature: macOS asks for microphone / screen-audio permission again after each rebuild.
-codesign --force --sign - "$APP"
+# A stable identity keeps privacy permissions across rebuilds; ad-hoc signing loses them every time.
+IDENTITY="Realtime HUD Local"
+if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
+    codesign --force --sign "$IDENTITY" "$APP"
+else
+    echo "No '$IDENTITY' identity (run scripts/create-signing-cert.sh); signing ad-hoc"
+    codesign --force --sign - "$APP"
+fi
 echo "Built: $APP"
