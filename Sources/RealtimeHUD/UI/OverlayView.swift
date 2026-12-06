@@ -48,6 +48,8 @@ struct OverlayView: View {
             header
             transcript
             if settings.showTerms && !terms.isEmpty { termsSection }
+            if session.explaining || session.explanation != nil { explanationSection }
+            if session.summarizing && summary.points.isEmpty { pendingNote("要約中…") }
             if settings.showSummary && (!summary.points.isEmpty || !summary.todos.isEmpty) { summarySection }
             if !session.isRunning || state.interactive || state.previewing { shortcutHints }
         }
@@ -214,15 +216,40 @@ struct OverlayView: View {
 
     /// Shown only when idle, in edit mode or while Settings is open, so it never takes space during a meeting.
     private var shortcutHints: some View {
-        Text("⌃⌥S 開始/停止　⌃⌥R 録音　⌃⌥K クリア　⌃⌥H 隠す　⌃⌥, 設定　⌃⌥Space 操作　終了: メニューバー > Quit")
+        Text("⌃⌥S 開始/停止　⌃⌥R 録音　⌃⌥E 直前の説明　⌃⌥Y 要約　⌃⌥K クリア\n⌃⌥H 隠す　⌃⌥, 設定　⌃⌥Space 操作　終了: メニューバー > Quit")
             .font(.system(size: size - 5))
             .foregroundStyle(HUD.muted)
             .padding(.top, 2)
     }
 
+    private var explanationSection: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            sectionTitle(session.explaining ? "直前の説明（作成中…）" : explanationTitle)
+            ForEach(session.explanation?.points ?? [], id: \.self) { point in
+                Text("• \(point)")
+                    .font(.system(size: size - 1, weight: .medium))
+                    .foregroundStyle(Color.white)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.08)))
+    }
+
+    /// The on-device model gets about half of these wrong in testing, so its answers are marked as rough.
+    private var explanationTitle: String {
+        settings.engine == .apple ? "直前の説明（端末内AI・参考程度）" : "直前の説明"
+    }
+
+    private func pendingNote(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: size - 3))
+            .foregroundStyle(HUD.muted)
+    }
+
     private var summarySection: some View {
         VStack(alignment: .leading, spacing: 3) {
-            sectionTitle("要約")
+            sectionTitle(session.summarizing ? "要約（更新中…）" : "要約")
             ScrollView {
                 summaryList
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { state.summaryContentHeight = $0 }

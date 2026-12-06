@@ -30,6 +30,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         hotKeys.register(keyCode: kVK_ANSI_Comma) { [weak self] in self?.toggleSettings() }
         hotKeys.register(keyCode: kVK_ANSI_K) { [weak self] in self?.clearScreen() }
         hotKeys.register(keyCode: kVK_ANSI_R) { [weak self] in self?.toggleRecording() }
+        hotKeys.register(keyCode: kVK_ANSI_E) { [weak self] in self?.explainRecent() }
+        hotKeys.register(keyCode: kVK_ANSI_Y) { [weak self] in self?.summarizeNow() }
         recoverCrashedRecordings()
 
         if CommandLine.arguments.contains("--autostart") { toggleSession() }
@@ -67,6 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
         menu.addItem(NSMenuItem(title: "Start / stop recording (⌃⌥R)", action: #selector(toggleRecording), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Explain the last minute (⌃⌥E)", action: #selector(explainRecent), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Summarize now (⌃⌥Y)", action: #selector(summarizeNow), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Clear screen (⌃⌥K)", action: #selector(clearScreen), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Open current transcript", action: #selector(openCurrentTranscript), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Open transcripts folder", action: #selector(openTranscripts), keyEquivalent: ""))
@@ -143,6 +147,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func toggleOverlay() {
         overlay?.toggleVisible()
+    }
+
+    @objc private func explainRecent() {
+        Task { await session.explainRecent() }
+    }
+
+    @objc private func summarizeNow() {
+        Task { await session.summarizeNow() }
     }
 
     @objc private func toggleRecording() {
@@ -222,6 +234,9 @@ if let index = CommandLine.arguments.firstIndex(of: "--snapshot"), CommandLine.a
     let lines = CommandLine.arguments.firstIndex(of: "--lines").flatMap { Int(CommandLine.arguments[$0 + 1]) } ?? 0
     _ = NSApplication.shared
     MainActor.assumeIsolated { TestHarness.snapshot(to: CommandLine.arguments[index + 1], extraLines: lines, preview: CommandLine.arguments.contains("--preview")) }
+} else if CommandLine.arguments.contains("--explain") {
+    let engine = CommandLine.arguments.firstIndex(of: "--engine").flatMap { Engine(rawValue: CommandLine.arguments[$0 + 1]) } ?? .gemini
+    MainActor.assumeIsolated { TestHarness.explainSample(engine: engine) }
 } else if CommandLine.arguments.contains("--test") {
     TestHarness.run(arguments: CommandLine.arguments)
 } else {

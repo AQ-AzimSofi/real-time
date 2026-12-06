@@ -24,6 +24,14 @@ protocol SegmentAnalyzer {
     func analyze(_ segment: String, context: [String], knownTerms: [String]) async throws -> SegmentAnalysis
 }
 
+private enum Shapes {
+    static let term = JSONShape.object([("term", .string), ("reading", .string), ("meaning", .string)])
+    static let analysis = JSONShape.object([("en", .string), ("terms", .array(term))])
+    static let termsOnly = JSONShape.object([("terms", .array(term))])
+    static let summary = JSONShape.object([("points", .array(.string)), ("todos", .array(.string))])
+    static let explanation = JSONShape.object([("points", .array(.string))])
+}
+
 private enum Prompts {
     static let termRules = """
     "terms": up to 3 items worth looking up for a non-native listener: business jargon, acronyms, \
@@ -45,6 +53,18 @@ private enum Prompts {
     You assist a non-native Japanese speaker in a live work meeting. You get one transcribed Japanese utterance.
     Reply with only a JSON object: {"terms": array}.
     \(termRules)
+    """
+
+    static let explain = """
+    A non-native listener in a live Japanese work meeting did not follow the last part of the conversation.
+    You get the running meeting summary, earlier lines for context, and the LAST LINES they missed
+    (自分 = the user, 相手 = other participants; speech recognition may contain errors).
+    Explain only the LAST LINES, using the rest as background.
+    Return only a JSON object {"points": [string]} in plain, simple English, at most 3 points, max 25 words each:
+    1. what was just said, in plain words;
+    2. what it means for the user: a question to answer, a request, or a decision (skip if none);
+    3. any word or reference that is easy to miss, explained (skip if none).
+    Write statements, not questions. Use only names, days and numbers that appear in the lines.
     """
 
     static let summary = """
@@ -74,7 +94,7 @@ struct GeminiSegmentAnalyzer: SegmentAnalyzer {
 
     func analyze(_ segment: String, context: [String], knownTerms: [String]) async throws -> SegmentAnalysis {
         let prompt = analysisPrompt(segment, context: context, knownTerms: knownTerms)
-        let raw = try await model.generateJSON(system: Prompts.analyze, prompt: prompt)
+        let raw = try await model.generateJSON(system: Prompts.analyze, prompt: prompt, shape: Shapes.analysis)
         return try decodeModelJSON(SegmentAnalysis.self, from: raw)
     }
 }
@@ -96,21 +116,55 @@ final class AppleSegmentAnalyzer: SegmentAnalyzer {
         }
         guard let termsModel else { return SegmentAnalysis(en: english, terms: nil) }
         let prompt = analysisPrompt(segment, context: [], knownTerms: knownTerms)
-        let raw = try? await termsModel.generateJSON(system: Prompts.termsOnly, prompt: prompt)
+        let raw = try? await termsModel.generateJSON(system: Prompts.termsOnly, prompt: prompt, shape: Shapes.termsOnly)
         let terms = raw.flatMap { try? decodeModelJSON(SegmentAnalysis.self, from: $0) }?.terms
         return SegmentAnalysis(en: english, terms: terms)
     }
+}
+
+struct Explanation: Codable, Equatable {
+    let points: [String]
 }
 
 struct Summarizer {
     let model: TextModel
     let maxInputCharacters: Int
 
+    /// Explains `lastLines` with the running summary and `earlierLines` as background.
+    func explain(summary: MeetingSummary, earlierLines: [String], lastLines: [String]) async throws -> Explanation {
+        let summaryJSON = (try? JSONEncoder().encode(summary)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        let lastBudget = maxInputCharacters / 3
+        let last = String(lastLines.joined(separator: "\n").suffix(lastBudget))
+        let earlier = String(earlierLines.joined(separator: "\n").suffix(maxInputCharacters - last.count))
+        let prompt = maxInputCharacters < 4_000
+            ? "LAST LINES (explain only these):\n\(last)\n\nBACKGROUND SUMMARY:\n\(summaryJSON)"
+            : "MEETING SUMMARY:\n\(summaryJSON)\n\nEARLIER LINES:\n\(earlier)\n\nLAST LINES:\n\(last)"
+        return try await generateExplanation(prompt: prompt, attemptsLeft: 2)
+    }
+
+    /// The on-device model sometimes drops the requested JSON shape, so one retry is made,
+    /// and a last malformed answer is still shown as plain lines rather than discarded.
+    private func generateExplanation(prompt: String, attemptsLeft: Int) async throws -> Explanation {
+        let raw = try await model.generateJSON(system: Prompts.explain, prompt: prompt, shape: Shapes.explanation)
+        if let decoded = try? decodeModelJSON(Explanation.self, from: raw), !decoded.points.isEmpty {
+            return decoded
+        }
+        guard attemptsLeft <= 1 else {
+            return try await generateExplanation(prompt: prompt, attemptsLeft: attemptsLeft - 1)
+        }
+        let lines = raw
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " -•*{}[]\",")) }
+            .filter { $0.count > 3 && !$0.hasPrefix("points") }
+        guard !lines.isEmpty else { throw ModelError.emptyResponse }
+        return Explanation(points: Array(lines.prefix(3)))
+    }
+
     func update(previous: MeetingSummary, newLines: [String]) async throws -> MeetingSummary {
         let previousJSON = (try? JSONEncoder().encode(previous)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         let lines = String(newLines.joined(separator: "\n").suffix(maxInputCharacters))
         let prompt = "PREVIOUS SUMMARY:\n\(previousJSON)\n\nNEW LINES:\n\(lines)"
-        let raw = try await model.generateJSON(system: Prompts.summary, prompt: prompt)
+        let raw = try await model.generateJSON(system: Prompts.summary, prompt: prompt, shape: Shapes.summary)
         return try decodeModelJSON(MeetingSummary.self, from: raw)
     }
 }

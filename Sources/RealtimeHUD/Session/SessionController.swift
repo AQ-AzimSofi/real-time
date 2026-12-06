@@ -39,6 +39,9 @@ final class SessionController: ObservableObject {
     @Published private(set) var recordingStartedAt: Date?
     @Published private(set) var recordingBytes: Int64 = 0
     @Published private(set) var recordingStalled = false
+    @Published private(set) var explanation: Explanation?
+    @Published private(set) var explaining = false
+    @Published private(set) var summarizing = false
     private var clearCount = 0
 
     init(settings: AppSettings) {
@@ -132,6 +135,7 @@ final class SessionController: ObservableObject {
         partials.removeAll()
         terms.removeAll()
         summary = .empty
+        explanation = nil
         summarizedCount = 0
     }
 
@@ -288,6 +292,7 @@ final class SessionController: ObservableObject {
         segments.removeAll()
         terms.removeAll()
         summary = .empty
+        explanation = nil
         summarizedCount = 0
         clearCount += 1
     }
@@ -416,8 +421,53 @@ final class SessionController: ObservableObject {
         }
     }
 
+    /// ⌃⌥Y: summarizes now instead of waiting for the next interval.
+    func summarizeNow() async {
+        guard summarizer != nil else {
+            status = "要約 unavailable: \(settings.engine == .apple ? "turn on Apple Intelligence" : "no Gemini key")"
+            return
+        }
+        guard segments.count > summarizedCount else {
+            status = "要約 is up to date"
+            return
+        }
+        await refreshSummary()
+    }
+
+    /// ⌃⌥E: explains roughly the last minute, with the 要約 and earlier lines as background.
+    func explainRecent() async {
+        guard let summarizer else {
+            status = "説明 unavailable: \(settings.engine == .apple ? "turn on Apple Intelligence" : "no Gemini key")"
+            return
+        }
+        let cutoff = Date().addingTimeInterval(-60)
+        let lines = segments.map { "\($0.speaker.label): \($0.japanese)" }
+        let recentCount = max(segments.filter { $0.time >= cutoff }.count, min(3, segments.count))
+        let pending = [Speaker.them, .me].compactMap { speaker in partials[speaker].map { "\(speaker.label): \($0)" } }
+        let last = Array(lines.suffix(recentCount)) + pending
+        guard !last.isEmpty else {
+            status = "Nothing to explain yet"
+            return
+        }
+        guard !explaining else { return }
+        explaining = true
+        defer { explaining = false }
+        let earlier = Array(lines.dropLast(recentCount).suffix(40))
+        let clearCountAtRequest = clearCount
+        do {
+            let result = try await summarizer.explain(summary: summary, earlierLines: earlier, lastLines: last)
+            guard clearCount == clearCountAtRequest else { return }
+            explanation = result
+            log?.note("説明: " + result.points.joined(separator: " / "))
+        } catch {
+            status = "説明: \(error.localizedDescription)"
+        }
+    }
+
     private func refreshSummary() async {
-        guard let summarizer, segments.count > summarizedCount else { return }
+        guard let summarizer, segments.count > summarizedCount, !summarizing else { return }
+        summarizing = true
+        defer { summarizing = false }
         let fresh = segments[summarizedCount...].map { "\($0.speaker.label): \($0.japanese)" }
         let target = segments.count
         let clearCountAtRequest = clearCount
