@@ -28,18 +28,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         hotKeys.register(keyCode: kVK_Space) { [weak self] in self?.overlay?.toggleInteractive() }
         hotKeys.register(keyCode: kVK_ANSI_H) { [weak self] in self?.overlay?.toggleVisible() }
         hotKeys.register(keyCode: kVK_ANSI_Comma) { [weak self] in self?.toggleSettings() }
+        hotKeys.register(keyCode: kVK_ANSI_K) { [weak self] in self?.clearScreen() }
 
         if CommandLine.arguments.contains("--autostart") { toggleSession() }
         if settings.engine == .gemini && settings.apiKey.isEmpty && !CommandLine.arguments.contains("--demo") { openSettings() }
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        let semaphore = DispatchSemaphore(value: 0)
+    /// Quitting waits for the session to stop so audio files are finalized and the summary is written.
+    /// Blocking the main thread here would deadlock, because stopping runs on the main actor.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard session.isRunning else { return .terminateNow }
         Task {
             await session.stop()
-            semaphore.signal()
+            sender.reply(toApplicationShouldTerminate: true)
         }
-        _ = semaphore.wait(timeout: .now() + 3)
+        return .terminateLater
     }
 
     private func setUpStatusItem() {
@@ -61,6 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let login = NSMenuItem(title: "Launch at login", action: #selector(toggleLaunchAtLogin(_:)), keyEquivalent: "")
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
+        menu.addItem(NSMenuItem(title: "Clear screen (⌃⌥K)", action: #selector(clearScreen), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Open current transcript", action: #selector(openCurrentTranscript), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Open transcripts folder", action: #selector(openTranscripts), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Settings… (⌃⌥,)", action: #selector(openSettings), keyEquivalent: ""))
         menu.addItem(.separator())
@@ -135,6 +140,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func toggleOverlay() {
         overlay?.toggleVisible()
+    }
+
+    @objc private func clearScreen() {
+        session.clearScreen()
+    }
+
+    @objc private func openCurrentTranscript() {
+        guard let url = session.logURL else {
+            openTranscripts()
+            return
+        }
+        NSWorkspace.shared.open(url)
     }
 
     @objc private func openTranscripts() {
