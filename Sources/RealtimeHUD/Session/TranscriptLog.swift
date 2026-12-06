@@ -5,9 +5,11 @@ final class TranscriptLog {
     let url: URL
     private let timeFormatter: DateFormatter
 
+    static let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("RealtimeHUD", isDirectory: true)
+
     init(startedAt: Date, engine: String) {
-        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("RealtimeHUD", isDirectory: true)
+        let folder = Self.directory
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         let fileFormatter = DateFormatter()
@@ -25,6 +27,10 @@ final class TranscriptLog {
     func append(_ segment: Segment) {
         let english = segment.english.map { "\n  > \($0)" } ?? ""
         write("- [\(timeFormatter.string(from: segment.time))] \(segment.speaker.label): \(segment.japanese)\(english)\n")
+    }
+
+    func note(_ text: String) {
+        write("- [\(timeFormatter.string(from: Date()))] \(text)\n")
     }
 
     func finish(summary: MeetingSummary) {
