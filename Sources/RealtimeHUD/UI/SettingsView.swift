@@ -103,7 +103,7 @@ struct SettingsView: View {
             }
 
             Section("Hotkeys") {
-                Text("⌃⌥S  start / stop\n⌃⌥Space  edit mode (click, scroll, select text)\n⌃⌥H  show / hide overlay\n⌃⌥,  open / close this window\n⌃⌥K  clear the screen (the saved transcript keeps everything)\n⌃⌥R  start / stop recording\n⌃⌥E  explain the last minute\n⌃⌥Y  summarize now\nQuit: menu bar icon > Quit")
+                Text("⌃⌥S  start / stop\n⌃⌥Space  edit mode (click, scroll, select text)\n⌃⌥H  show / hide overlay\n⌃⌥,  open / close this window\n⌃⌥K  clear the screen (the saved transcript keeps everything)\n⌃⌥R  start / stop recording\n⌃⌥E  explain the last minute\n⌃⌥Y  summarize now\n⌃⌥C  copy the whole transcript\nQuit: menu bar icon > Quit")
                     .font(.system(.body, design: .monospaced))
             }
         }

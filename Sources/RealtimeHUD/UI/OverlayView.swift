@@ -216,7 +216,7 @@ struct OverlayView: View {
 
     /// Shown only when idle, in edit mode or while Settings is open, so it never takes space during a meeting.
     private var shortcutHints: some View {
-        Text("⌃⌥S 開始/停止　⌃⌥R 録音　⌃⌥E 直前の説明　⌃⌥Y 要約　⌃⌥K クリア\n⌃⌥H 隠す　⌃⌥, 設定　⌃⌥Space 操作　終了: メニューバー > Quit")
+        Text("⌃⌥S 開始/停止　⌃⌥R 録音　⌃⌥E 直前の説明　⌃⌥Y 要約　⌃⌥C コピー　⌃⌥K クリア\n⌃⌥H 隠す　⌃⌥, 設定　⌃⌥Space 操作　終了: メニューバー > Quit")
             .font(.system(size: size - 5))
             .foregroundStyle(HUD.muted)
             .padding(.top, 2)

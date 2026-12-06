@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         hotKeys.register(keyCode: kVK_ANSI_R) { [weak self] in self?.toggleRecording() }
         hotKeys.register(keyCode: kVK_ANSI_E) { [weak self] in self?.explainRecent() }
         hotKeys.register(keyCode: kVK_ANSI_Y) { [weak self] in self?.summarizeNow() }
+        hotKeys.register(keyCode: kVK_ANSI_C) { [weak self] in self?.copyTranscript() }
         recoverCrashedRecordings()
 
         if CommandLine.arguments.contains("--autostart") { toggleSession() }
@@ -71,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(NSMenuItem(title: "Start / stop recording (⌃⌥R)", action: #selector(toggleRecording), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Explain the last minute (⌃⌥E)", action: #selector(explainRecent), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Summarize now (⌃⌥Y)", action: #selector(summarizeNow), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Copy transcript (⌃⌥C)", action: #selector(copyTranscript), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Clear screen (⌃⌥K)", action: #selector(clearScreen), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Open current transcript", action: #selector(openCurrentTranscript), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Open transcripts folder", action: #selector(openTranscripts), keyEquivalent: ""))
@@ -147,6 +149,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func toggleOverlay() {
         overlay?.toggleVisible()
+    }
+
+    @objc private func copyTranscript() {
+        guard let text = session.transcriptForClipboard() else {
+            session.announce("Nothing to copy yet")
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        let lines = text.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("- [") }.count
+        session.announce("Copied transcript to clipboard (\(lines) lines)")
     }
 
     @objc private func explainRecent() {

@@ -139,6 +139,16 @@ final class SessionController: ObservableObject {
 
     var logURL: URL? { log?.url }
 
+    /// ⌃⌥C: the whole session file, including lines cleared from the screen. While a session runs,
+    /// the summary is not in the file yet, so the current one is appended.
+    func transcriptForClipboard() -> String? {
+        guard let contents = log?.contents else { return nil }
+        guard isRunning, let summaryText = TranscriptLog.summaryMarkdown(summary, title: "Summary (so far)") else {
+            return contents
+        }
+        return contents + summaryText
+    }
+
     /// Sample content for checking the overlay layout (`--demo`).
     func loadDemo(extraLines: Int = 0) {
         startedAt = Date().addingTimeInterval(-754)

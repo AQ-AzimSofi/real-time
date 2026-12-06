@@ -57,6 +57,7 @@ Settings (menu bar icon > Settings):
 | ⌃⌥R | Start / stop recording (starts a session if none is running) |
 | ⌃⌥E | Explain the last minute in plain English (uses the 要約 as background) |
 | ⌃⌥Y | Update the 要約 now |
+| ⌃⌥C | Copy the whole session as Markdown (includes lines cleared with ⌃⌥K, plus the 要約 so far) |
 
 Quit from the menu bar icon > Quit.
 
