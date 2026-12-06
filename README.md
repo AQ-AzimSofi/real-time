@@ -52,6 +52,22 @@ Settings (menu bar icon > Settings):
 | ⌃⌥H | Show / hide the overlay |
 | ⌃⌥, | Open / close Settings (engine, opacity, display toggles) |
 | ⌃⌥K | Clear the screen (the saved transcript keeps everything) |
+| ⌃⌥R | Start / stop recording (starts a session if none is running) |
+| ⌃⌥E | Explain the last minute in plain English (uses the 要約 as background) |
+| ⌃⌥Y | Update the 要約 now |
+
+Quit from the menu bar icon > Quit.
+
+## Recording
+
+- ⌃⌥R records at any time; "Record automatically" in Settings also records from every ⌃⌥S start.
+- The overlay shows `● REC 00:01:36 5.8MB`; the size is read from disk. If it stops growing for 3 seconds the badge turns orange.
+- While recording, audio is appended as raw PCM in `<time>.recording/`, which survives crashes and force quits. On stop, both sources are mixed into `<time>_recording.m4a`, the length is verified, and only then is the raw folder deleted. Unfinished folders are recovered on the next launch.
+- The mic follows the macOS input device (Control Center > Sound > Input). Mac audio capture records what apps play, whichever speaker it goes to, and restarts by itself if macOS stops it.
+
+## Screens
+
+The overlay stays on the built-in display, also when an external monitor is connected, and it is excluded from screen sharing either way. Settings > Position picks another screen or corner.
 
 ## Testing without a meeting
 
