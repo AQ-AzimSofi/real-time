@@ -39,6 +39,12 @@ final class OverlayPanel: NSPanel {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.pin() }
             .store(in: &subscriptions)
+        session.$isRunning
+            .removeDuplicates()
+            .filter { $0 }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.show(reason: "session started") }
+            .store(in: &subscriptions)
     }
 
     override var canBecomeKey: Bool { state.interactive }
@@ -74,12 +80,18 @@ final class OverlayPanel: NSPanel {
     }
 
     func toggleVisible() {
-        pin()
         if isVisible {
             orderOut(nil)
+            DebugLog.write("overlay hidden: toggled")
             return
         }
+        show(reason: "toggled")
+    }
+
+    private func show(reason: String) {
+        pin()
         orderFrontRegardless()
+        DebugLog.write("overlay shown: \(reason)")
     }
 }
 

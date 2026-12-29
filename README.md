@@ -49,7 +49,7 @@ Settings (menu bar icon > Settings):
 
 | Keys | Action |
 | --- | --- |
-| ⌃⌥S | Start / stop |
+| ⌃⌥S | Start / stop (starting always shows the overlay) |
 | ⌃⌥Space | Edit mode: click, scroll the full history, select text |
 | ⌃⌥H | Show / hide the overlay |
 | ⌃⌥, | Open / close Settings (engine, opacity, display toggles) |
