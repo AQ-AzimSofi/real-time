@@ -5,6 +5,8 @@
 A macOS menu bar app that pins a glasses-style HUD to the top-left corner of the screen during meetings:
 live Japanese transcription, English translation, term lookups and a running summary.
 
+There is also a [Windows version](windows/README.md) with a record-only mode. The rest of this page is about the macOS app.
+
 - Mic is labelled 自分 and Mac audio output (Zoom / Meet / Teams) is labelled 相手; each source is a separate stream.
 - The overlay sits above full-screen apps, appears on every Space, and is hidden from screen sharing.
 - Clicks pass through the overlay until edit mode is turned on.
