@@ -1,0 +1,238 @@
+<UserControl x:Class="RealtimeHud.UI.OverlayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:RealtimeHud.UI"
+             xmlns:audio="clr-namespace:RealtimeHud.Audio"
+             Width="460" FontFamily="Segoe UI, Yu Gothic UI, Meiryo" UseLayoutRounding="True">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="Visible" />
+    <ui:TextToVisibilityConverter x:Key="VisibleIfText" />
+    <ui:SpeakerLabelConverter x:Key="SpeakerLabel" />
+    <SolidColorBrush x:Key="Green" Color="#8CFFA6" />
+    <SolidColorBrush x:Key="Me" Color="#8CCCFF" />
+    <SolidColorBrush x:Key="English" Color="#E0FFFFFF" />
+    <SolidColorBrush x:Key="Term" Color="#FFCC66" />
+    <SolidColorBrush x:Key="Summary" Color="#B3EBFF" />
+    <SolidColorBrush x:Key="Muted" Color="#99FFFFFF" />
+    <SolidColorBrush x:Key="Recording" Color="#FF5A50" />
+
+    <Style x:Key="Selectable" TargetType="TextBox">
+      <Setter Property="IsReadOnly" Value="True" />
+      <Setter Property="IsTabStop" Value="False" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="-2,0" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    </Style>
+    <Style x:Key="SectionTitle" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="{Binding TinyFont}" />
+      <Setter Property="Margin" Value="0,2,0,3" />
+    </Style>
+    <Style x:Key="LevelTrack" TargetType="Border">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="4" />
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="Background" Value="#1FFFFFFF" />
+      <Setter Property="Margin" Value="3,0,0,0" />
+    </Style>
+
+    <DataTemplate x:Key="SegmentRow">
+      <DockPanel Margin="0,0,0,6">
+        <TextBlock x:Name="SpeakerName" DockPanel.Dock="Left" Width="34" Margin="0,2,0,0" FontWeight="SemiBold"
+                   Foreground="{StaticResource Green}"
+                   Text="{Binding Speaker, Converter={StaticResource SpeakerLabel}}"
+                   FontSize="{Binding DataContext.TinyFont, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+        <StackPanel>
+          <TextBox Style="{StaticResource Selectable}" Foreground="{StaticResource Green}" FontWeight="Medium"
+                   Text="{Binding Japanese, Mode=OneTime}"
+                   FontSize="{Binding DataContext.Settings.FontSize, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+          <Border Visibility="{Binding DataContext.Settings.ShowTranslation, Converter={StaticResource Visible}, RelativeSource={RelativeSource AncestorType=UserControl}}">
+            <TextBox Style="{StaticResource Selectable}" Foreground="{StaticResource English}"
+                     Visibility="{Binding English, Converter={StaticResource VisibleIfText}}"
+                     Text="{Binding English, Mode=OneTime}"
+                     FontSize="{Binding DataContext.DetailFont, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+          </Border>
+        </StackPanel>
+      </DockPanel>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding Speaker}" Value="{x:Static audio:Speaker.Me}">
+          <Setter TargetName="SpeakerName" Property="Foreground" Value="{StaticResource Me}" />
+        </DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <Grid Opacity="{Binding Settings.OverlayOpacity}">
+    <Border CornerRadius="14" Background="Black" Opacity="{Binding Settings.BackgroundOpacity}" />
+    <Border CornerRadius="14" BorderThickness="1">
+      <Border.Style>
+        <Style TargetType="Border">
+          <Setter Property="BorderBrush" Value="#14FFFFFF" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsInteractive}" Value="True">
+              <Setter Property="BorderBrush" Value="#CC8CFFA6" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+    </Border>
+
+    <StackPanel Margin="12">
+      <DockPanel Margin="0,0,0,8" Background="Transparent" x:Name="Header">
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+          <Ellipse Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center">
+            <Ellipse.Style>
+              <Style TargetType="Ellipse">
+                <Setter Property="Fill" Value="{StaticResource Muted}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Session.IsRunning}" Value="True">
+                    <Setter Property="Fill" Value="Red" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Ellipse.Style>
+          </Ellipse>
+          <TextBlock Text="{Binding StateLabel}" FontSize="{Binding SmallFont}" FontFamily="Consolas" FontWeight="Bold"
+                     Foreground="{StaticResource Green}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding Elapsed}" FontSize="{Binding SmallFont}" FontFamily="Consolas" Margin="6,0,0,0"
+                     Foreground="{StaticResource Muted}" VerticalAlignment="Center"
+                     Visibility="{Binding Elapsed, Converter={StaticResource VisibleIfText}}" />
+          <Border Background="#2EFF0000" CornerRadius="8" Padding="6,2" Margin="6,0,0,0"
+                  Visibility="{Binding Session.IsRecording, Converter={StaticResource Visible}}">
+            <StackPanel Orientation="Horizontal">
+              <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                  <Setter Property="TextElement.Foreground" Value="{StaticResource Recording}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Session.IsRecordingStalled}" Value="True">
+                      <Setter Property="TextElement.Foreground" Value="Orange" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </StackPanel.Style>
+              <TextBlock Text="{Binding RecordingLabel}" FontSize="{Binding SmallFont}" FontWeight="Bold" />
+              <TextBlock Text="{Binding RecordingDetail}" FontSize="{Binding SmallFont}" FontFamily="Consolas" Margin="5,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+          </Border>
+          <StackPanel Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Center"
+                      Visibility="{Binding Session.IsRunning, Converter={StaticResource Visible}}">
+            <TextBlock Text="自分" FontSize="{Binding TinyFont}" Foreground="{StaticResource Muted}" />
+            <Border Style="{StaticResource LevelTrack}">
+              <Border HorizontalAlignment="Left" CornerRadius="2" Background="{StaticResource Me}" Width="{Binding MicBar}" />
+            </Border>
+            <TextBlock Text="相手" FontSize="{Binding TinyFont}" Foreground="{StaticResource Muted}" Margin="6,0,0,0" />
+            <Border Style="{StaticResource LevelTrack}">
+              <Border HorizontalAlignment="Left" CornerRadius="2" Background="{StaticResource Green}" Width="{Binding SystemBar}" />
+            </Border>
+          </StackPanel>
+          <TextBlock Text="プレビュー" FontSize="{Binding TinyFont}" FontWeight="Bold" Foreground="{StaticResource Term}"
+                     Margin="6,0,0,0" VerticalAlignment="Center"
+                     Visibility="{Binding ShowsSample, Converter={StaticResource Visible}}" />
+        </StackPanel>
+        <TextBlock Text="{Binding Session.Status}" FontSize="{Binding TinyFont}" Foreground="{StaticResource Muted}"
+                   Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+
+      <TextBlock Text="{Binding Placeholder}" FontSize="{Binding Settings.FontSize}" Foreground="{StaticResource Muted}" Margin="0,0,0,8"
+                 Visibility="{Binding ShowsPlaceholder, Converter={StaticResource Visible}}" />
+
+      <ItemsControl x:Name="Transcript" ItemsSource="{Binding Segments}" ItemTemplate="{StaticResource SegmentRow}"
+                    MaxHeight="{Binding Settings.TranscriptHeight}" Focusable="False"
+                    VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"
+                    ScrollViewer.CanContentScroll="True" ScrollViewer.ScrollChanged="KeepNewestVisible">
+        <ItemsControl.Template>
+          <ControlTemplate TargetType="ItemsControl">
+            <ScrollViewer Focusable="False" HorizontalScrollBarVisibility="Disabled">
+              <ScrollViewer.Style>
+                <Style TargetType="ScrollViewer">
+                  <Setter Property="VerticalScrollBarVisibility" Value="Hidden" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsInteractive}" Value="True">
+                      <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </ScrollViewer.Style>
+              <ItemsPresenter />
+            </ScrollViewer>
+          </ControlTemplate>
+        </ItemsControl.Template>
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+      </ItemsControl>
+
+      <DockPanel Margin="0,0,0,6" Visibility="{Binding ThemPartial, Converter={StaticResource VisibleIfText}}">
+        <TextBlock Text="相手" Width="34" Margin="0,2,0,0" FontWeight="SemiBold" FontSize="{Binding TinyFont}" Foreground="{StaticResource Green}" />
+        <TextBlock Text="{Binding ThemPartial}" TextWrapping="Wrap" FontSize="{Binding Settings.FontSize}" Foreground="{StaticResource Green}" Opacity="0.75" />
+      </DockPanel>
+      <DockPanel Margin="0,0,0,6" Visibility="{Binding MePartial, Converter={StaticResource VisibleIfText}}">
+        <TextBlock Text="自分" Width="34" Margin="0,2,0,0" FontWeight="SemiBold" FontSize="{Binding TinyFont}" Foreground="{StaticResource Me}" />
+        <TextBlock Text="{Binding MePartial}" TextWrapping="Wrap" FontSize="{Binding Settings.FontSize}" Foreground="{StaticResource Green}" Opacity="0.75" />
+      </DockPanel>
+
+      <StackPanel Visibility="{Binding ShowsTerms, Converter={StaticResource Visible}}" Margin="0,0,0,6">
+        <TextBlock Text="用語" Style="{StaticResource SectionTitle}" />
+        <ItemsControl ItemsSource="{Binding Terms}" Focusable="False">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <TextBox Style="{StaticResource Selectable}" Foreground="{StaticResource Term}" Margin="0,0,0,3"
+                       Text="{Binding Mode=OneTime, Converter={x:Static ui:TermTextConverter.Instance}}"
+                       FontSize="{Binding DataContext.DetailFont, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <Border Background="#14FFFFFF" CornerRadius="8" Padding="8" Margin="0,0,0,6"
+              Visibility="{Binding ShowsExplanation, Converter={StaticResource Visible}}">
+        <StackPanel>
+          <TextBlock Text="{Binding ExplanationTitle}" Style="{StaticResource SectionTitle}" />
+          <ItemsControl ItemsSource="{Binding Session.Explanation.Points}" Focusable="False">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBox Style="{StaticResource Selectable}" Foreground="White" FontWeight="Medium" Margin="0,0,0,3"
+                         Text="{Binding Mode=OneTime, StringFormat=• {0}}"
+                         FontSize="{Binding DataContext.DetailFont, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <StackPanel Visibility="{Binding ShowsSummary, Converter={StaticResource Visible}}">
+        <TextBlock Text="{Binding SummaryTitle}" Style="{StaticResource SectionTitle}" />
+        <ScrollViewer MaxHeight="{Binding Settings.SummaryHeight}" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel>
+            <ItemsControl ItemsSource="{Binding Summary.Points}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <TextBox Style="{StaticResource Selectable}" Foreground="{StaticResource Summary}" Margin="0,0,0,3"
+                           Text="{Binding Mode=OneTime, StringFormat=• {0}}"
+                           FontSize="{Binding DataContext.DetailFont, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <ItemsControl ItemsSource="{Binding Summary.Todos}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <TextBox Style="{StaticResource Selectable}" Foreground="{StaticResource Term}" FontWeight="SemiBold" Margin="0,0,0,3"
+                           Text="{Binding Mode=OneTime, StringFormat=→ {0}}"
+                           FontSize="{Binding DataContext.DetailFont, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </StackPanel>
+
+      <TextBlock Text="{Binding HintText}" FontSize="{Binding TinyFont}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                 Visibility="{Binding ShowsHints, Converter={StaticResource Visible}}" />
+    </StackPanel>
+  </Grid>
+</UserControl>

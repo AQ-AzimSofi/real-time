@@ -1,0 +1,99 @@
+<Window x:Class="RealtimeHud.UI.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Realtime HUD Settings" Width="540" Height="720" ResizeMode="CanMinimize" Topmost="True"
+        FontFamily="Segoe UI, Yu Gothic UI" FontSize="13" WindowStartupLocation="Manual">
+  <Window.Resources>
+    <Style TargetType="GroupBox">
+      <Setter Property="Padding" Value="10" />
+      <Setter Property="Margin" Value="0,0,0,12" />
+    </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Margin" Value="0,3" />
+    </Style>
+    <Style x:Key="Note" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="#666" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0,4,0,6" />
+    </Style>
+    <Style x:Key="Field" TargetType="TextBlock">
+      <Setter Property="Margin" Value="0,6,0,2" />
+    </Style>
+  </Window.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16">
+    <StackPanel>
+      <GroupBox Header="Mode">
+        <StackPanel>
+          <ComboBox ItemsSource="{Binding Engines}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Settings.Engine}" />
+          <TextBlock Text="{Binding EngineNote}" Style="{StaticResource Note}" />
+        </StackPanel>
+      </GroupBox>
+
+      <GroupBox Header="Gemini">
+        <StackPanel>
+          <TextBlock Text="API key from" Style="{StaticResource Field}" />
+          <ComboBox ItemsSource="{Binding KeyVariables}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Settings.ApiKeyVariable}" />
+          <TextBlock Text="Or paste a key (overrides the choice above)" Style="{StaticResource Field}" />
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Remove" Padding="10,2" Margin="6,0,0,0" Click="RemoveKey" />
+            <Button DockPanel.Dock="Right" Content="Save" Padding="10,2" Margin="6,0,0,0" Click="SaveKey" />
+            <PasswordBox x:Name="PastedKey" />
+          </DockPanel>
+          <TextBlock Text="{Binding KeySource}" Style="{StaticResource Note}" />
+          <TextBlock Text="Live transcription model" Style="{StaticResource Field}" />
+          <TextBox Text="{Binding Settings.LiveModel}" />
+          <TextBlock Text="Translate / summary model" Style="{StaticResource Field}" />
+          <TextBox Text="{Binding Settings.TextModel}" />
+        </StackPanel>
+      </GroupBox>
+
+      <GroupBox Header="Audio sources (from the next start)">
+        <StackPanel>
+          <CheckBox Content="Microphone (自分)" IsChecked="{Binding Settings.CaptureMic}" />
+          <CheckBox Content="System audio: Zoom / Meet / Teams (相手)" IsChecked="{Binding Settings.CaptureSystem}" />
+          <CheckBox Content="Echo cancellation on mic (for speakers without headphones)" IsChecked="{Binding Settings.EchoCancellation}" />
+          <CheckBox Content="Also record when a Gemini session starts (Ctrl+Alt+R records any time)" IsChecked="{Binding Settings.SaveAudio}" />
+          <TextBlock Style="{StaticResource Note}" Text="The mic is the default input in Windows Sound settings. System audio is what all apps play, whichever speaker it goes to and however quiet it is set." />
+        </StackPanel>
+      </GroupBox>
+
+      <GroupBox Header="Vocabulary (names, project and product terms; comma or newline separated)">
+        <TextBox Text="{Binding Settings.Vocabulary}" Height="70" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
+      </GroupBox>
+
+      <GroupBox Header="Position">
+        <StackPanel>
+          <TextBlock Text="Screen" Style="{StaticResource Field}" />
+          <ComboBox ItemsSource="{Binding Screens}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Settings.OverlayScreen}" />
+          <TextBlock Text="Corner" Style="{StaticResource Field}" />
+          <ComboBox ItemsSource="{Binding Corners}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Settings.OverlayCorner}" />
+        </StackPanel>
+      </GroupBox>
+
+      <GroupBox Header="Overlay">
+        <StackPanel>
+          <CheckBox Content="English translation" IsChecked="{Binding Settings.ShowTranslation}" />
+          <CheckBox Content="用語 (term lookups)" IsChecked="{Binding Settings.ShowTerms}" />
+          <CheckBox Content="要約 (summary)" IsChecked="{Binding Settings.ShowSummary}" />
+          <TextBlock Text="{Binding Settings.TranscriptHeight, StringFormat=Transcript height {0:F0}}" Style="{StaticResource Field}" />
+          <Slider Minimum="80" Maximum="500" TickFrequency="20" IsSnapToTickEnabled="True" Value="{Binding Settings.TranscriptHeight}" />
+          <TextBlock Text="{Binding Settings.SummaryHeight, StringFormat=Summary height {0:F0}}" Style="{StaticResource Field}" />
+          <Slider Minimum="40" Maximum="400" TickFrequency="20" IsSnapToTickEnabled="True" Value="{Binding Settings.SummaryHeight}" />
+          <TextBlock Text="{Binding Settings.OverlayOpacity, StringFormat=Overall opacity {0:P0}}" Style="{StaticResource Field}" />
+          <Slider Minimum="0.3" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding Settings.OverlayOpacity}" />
+          <TextBlock Text="{Binding Settings.BackgroundOpacity, StringFormat=Background {0:P0}}" Style="{StaticResource Field}" />
+          <Slider Minimum="0.2" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding Settings.BackgroundOpacity}" />
+          <TextBlock Text="{Binding Settings.FontSize, StringFormat=Font size {0:F0}}" Style="{StaticResource Field}" />
+          <Slider Minimum="11" Maximum="22" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Settings.FontSize}" />
+          <TextBlock Text="{Binding Settings.SummaryIntervalSeconds, StringFormat=Summary every {0:F0} s}" Style="{StaticResource Field}" />
+          <Slider Minimum="20" Maximum="180" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding Settings.SummaryIntervalSeconds}" />
+        </StackPanel>
+      </GroupBox>
+
+      <GroupBox Header="Hotkeys">
+        <TextBlock Text="{Binding HotKeyText}" FontFamily="Consolas, Yu Gothic UI" />
+      </GroupBox>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

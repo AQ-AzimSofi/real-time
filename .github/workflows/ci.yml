@@ -47,6 +47,34 @@ jobs:
           path: ${{ runner.temp }}/overlay.png
           if-no-files-found: error
 
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Unit tests
+        run: dotnet test windows
+
+      - name: Build app
+        run: ./scripts/build-windows.ps1
+
+      - name: Render overlay snapshot
+        run: |
+          $process = Start-Process build/windows/RealtimeHUD.exe "--snapshot overlay.png --preview" -Wait -PassThru
+          exit $process.ExitCode
+
+      - name: Upload snapshot
+        uses: actions/upload-artifact@v7
+        with:
+          name: overlay-snapshot-windows
+          path: overlay.png
+          if-no-files-found: error
+
   live:
     needs: build-and-test
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
